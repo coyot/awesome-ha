@@ -1,5 +1,7 @@
 # 🏠 awesome-ha Project Summary
 
+Opiekun: **Volta** (odpowiada na „Volta, …”) — dashboardy, automatyzacje i urządzenia Home Assistant. Świat LIFE (`../AGENTS.md`), recepcja: Zośka (`../../ZOSKA.md`).
+
 ## Overview
 A curated collection of **Home Assistant experiments, UI ideas, and automation solutions** designed for mobile-first usability with Apple Home-inspired aesthetics. Acts as both a playground and knowledge base for reusable configurations, dashboard designs, and smart home logic.
 
