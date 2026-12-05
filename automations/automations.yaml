@@ -2395,6 +2395,37 @@
         entity_id: input_boolean.jarzeniowka_pora_dnia
   mode: single
 
+- id: sople_wlacz_zachod
+  alias: "Sople: włącz o zachodzie słońca"
+  description: >
+    O zachodzie słońca włącza lampki-sople (switch.wtyczka1 przed domem,
+    switch.wtyczka2 pergola). Pomija, gdy tryb nocny już aktywny.
+    Wyłączenie: tryb nocny (tryb_noc_aktywuj) lub failsafe 01:00.
+  trigger:
+    - platform: sun
+      event: sunset
+  condition:
+    - condition: state
+      entity_id: input_boolean.tryb_noc
+      state: 'off'
+  action:
+    - action: switch.turn_on
+      target:
+        entity_id:
+          - switch.wtyczka1
+          - switch.wtyczka2
+    - action: logbook.log
+      data:
+        name: Sople
+        entity_id: switch.wtyczka1
+        message: "WŁĄCZONO | zachód słońca | przed domem + pergola"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"sople",
+          "akcja":"ON","info":"zachód słońca · przed domem + pergola"}
+  mode: single
+
 - id: sople_wylacz_failsafe
   alias: "Sople: wyłącz failsafe (01:00)"
   description: >
