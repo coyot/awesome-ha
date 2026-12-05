@@ -222,18 +222,17 @@ class AhaEnergyHistoryCard extends HTMLElement {
     }
 
     /* fill kWh values from stats */
+    // match by LOCAL calendar day; HA returns start as epoch ms (2023.3+),
+    // older builds as seconds or ISO string
+    const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const toDate = s => typeof s === 'number'
+      ? new Date(s > 1e11 ? s : s * 1000)
+      : new Date(s);
     entities.forEach(ent => {
       const rows = this._stats[ent.entity] || [];
       dayArr.forEach(day => {
-        const dateStr = day.date.toISOString().slice(0, 10); // YYYY-MM-DD UTC
-        const row = rows.find(r => {
-          if (r.start == null) return false;
-          // HA 2024.2+: start is Unix timestamp (seconds); older: ISO string
-          const iso = typeof r.start === 'number'
-            ? new Date(r.start * 1000).toISOString()
-            : r.start;
-          return iso.slice(0, 10) === dateStr;
-        });
+        const key = dayKey(day.date);
+        const row = rows.find(r => r.start != null && dayKey(toDate(r.start)) === key);
         const kWh = (row?.change != null && row.change > 0) ? row.change : 0;
         day.values.push({ entity: ent.entity, name: ent.name, color: ent.color, kWh });
       });
