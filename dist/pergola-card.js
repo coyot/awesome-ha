@@ -41,7 +41,7 @@ class PergolaCard extends HTMLElement {
     this._postLampPowerEntity  = config.post_lamp_power_entity  || null;
     // icicle string lights (sople) — front of house + pergola
     this._icicles = [
-      { key: 'if', variant: 'house',
+      { key: 'if', variant: 'fence',
         entity: config.icicle_front_entity       || null,
         name:   config.icicle_front_name         || 'Sople — front',
         power:  config.icicle_front_power_entity || null },
@@ -250,7 +250,7 @@ class PergolaCard extends HTMLElement {
   }
 
   // ── icicle string lights glyph (sople) ──
-  // variant 'house'   — gable roof with snow cap, strands hang from both slopes
+  // variant 'fence'   — driveway fence (posts + slats), strands hang from the top rail
   // variant 'pergola' — horizontal beam on two posts, strands hang from the beam
   // Bulbs twinkle (staggered CSS animation) when on — redraw only on state change.
   _drawIcicles(on, variant) {
@@ -267,16 +267,20 @@ class PergolaCard extends HTMLElement {
       const ls = [11, 6, 15, 8, 17, 7, 12];
       strands = xs.map((x, i) => ({ x, y: 6.9, len: ls[i] }));
     } else {
-      // gable: apex (16,4), eaves (1,15) / (31,15)
+      // driveway fence: low, 3 posts, horizontal slats, top rail with snow cap
+      const slat = `rgba(150,165,190,${on ? '.30' : '.22'})`;
       frame = `
-        <path d="M5 15.5 V30.5 H27 V15.5" fill="none" stroke="rgba(255,255,255,${on ? '.10' : '.07'})" stroke-width=".7"/>
-        <path d="M10 30.5 V20 L16 15 L22 20 V30.5" fill="${on ? 'rgba(255,190,100,.16)' : 'rgba(255,255,255,.025)'}" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>
-        <path d="M1 15 L16 4 L31 15" fill="none" stroke="#323a4c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M2.2 13.2 L16 3.1 L29.8 13.2" fill="none" stroke="rgba(232,240,255,.55)" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
-      const roofY = x => 15 - (11 * (16 - Math.abs(x - 16))) / 15 + 1.4;
-      const xs = [3.5, 6.5, 9.5, 12.5, 19.5, 22.5, 25.5, 28.5];
-      const ls = [5, 10, 7, 12, 11, 7, 10, 5];
-      strands = xs.map((x, i) => ({ x, y: roofY(x), len: ls[i] }));
+        <line x1="0" y1="30.8" x2="32" y2="30.8" stroke="rgba(255,255,255,.14)" stroke-width=".7"/>
+        ${[17.2, 20.6, 24, 27.4].map(y => `<rect x="2.5" y="${y}" width="27" height="2.3" rx=".5" fill="${slat}"/>`).join('')}
+        <rect x="0.6"  y="11" width="2.8" height="19.8" rx=".7" fill="#3a4357"/>
+        <rect x="14.6" y="11" width="2.8" height="19.8" rx=".7" fill="#3a4357"/>
+        <rect x="28.6" y="11" width="2.8" height="19.8" rx=".7" fill="#3a4357"/>
+        <rect x="0" y="13" width="32" height="2.4" rx=".7" fill="#3a4357" stroke="rgba(255,255,255,.12)" stroke-width=".5"/>
+        <path d="M0.6 12.6 H31.4" stroke="rgba(232,240,255,.6)" stroke-width=".9" stroke-linecap="round"/>
+        ${[2, 16, 30].map(x => `<path d="M${x - 1.5} 11.2 Q${x} 9.7 ${x + 1.5} 11.2" fill="rgba(232,240,255,.6)"/>`).join('')}`;
+      const xs = [5.5, 8.5, 11.5, 20.5, 23.5, 26.5];
+      const ls = [6, 10, 4, 9, 5, 11];
+      strands = xs.map((x, i) => ({ x, y: 15.4, len: ls[i] }));
     }
     let wires = '', bulbs = '';
     strands.forEach((s, i) => {
@@ -293,7 +297,7 @@ class PergolaCard extends HTMLElement {
       }
     });
     const halo = on
-      ? `<ellipse cx="16" cy="${variant === 'pergola' ? 16 : 17}" rx="14" ry="9" fill="rgba(255,200,110,.14)" style="filter:blur(4px)"/>`
+      ? `<ellipse cx="16" cy="${variant === 'pergola' ? 16 : 22}" rx="14" ry="9" fill="rgba(255,200,110,.14)" style="filter:blur(4px)"/>`
       : '';
     return `${halo}${frame}${wires}<g style="filter:${on ? 'drop-shadow(0 0 1.6px rgba(255,190,90,.95))' : 'none'}">${bulbs}</g>`;
   }
