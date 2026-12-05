@@ -390,81 +390,25 @@
         ⚠️ Nie zapomnij wystawić kubłów przed dom.
         {% endif %}
   mode: restart
-- id: porecz_wlacz_wieczor
-  alias: "Poręcz: włącz wieczorem"
-  trigger:
-  - platform: sun
-    event: sunset
-    offset: -01:30:00
-  condition:
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: device_tracker.iphone_tk
-      state: home
-    - condition: state
-      entity_id: device_tracker.iphone_monika
-      state: home
-  action:
-  - choose:
-    - conditions:
-      - condition: template
-        value_template: '{{ states(''sensor.stacja_pogodowa_solar_radiation'') | float(-1)
-          >= 50 }}
+# ── Poręcz: lux-driven z suppressją ruchu ────────────────────────────────────
+# Decyzja ON/OFF opiera się na sensor.ruch_i_swiatlo_gora_illuminance (indoor).
+# Ruch z tego samego czujnika zasila poręcz → zaburza odczyt lux.
+# Suppressja: jeśli binary_sensor zmienił stan < 5 min temu → ignoruj lux.
+# Progi: ON < 50 lx (3 min), OFF > 120 lx (5 min bez ruchu).
+# Kalibracja: obserwuj lux rano gdy poręcz niepotrzebna → dostosuj próg OFF.
 
-          '
-      sequence:
-      - delay:
-          minutes: 130
-      - action: switch.turn_on
-        target:
-          entity_id: switch.porecz_klatka_schodowa_socket_1
-      - action: logbook.log
-        data:
-          name: Poręcz klatka
-          entity_id: switch.porecz_klatka_schodowa_socket_1
-          message: 'WŁĄCZONO | zachód +40 min | pogodnie | radiation: {{ states(''sensor.stacja_pogodowa_solar_radiation'')
-            | round(0) }} W/m²
-
-            '
-      - action: script.log_push
-        data:
-          wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz",
-            "akcja":"ON","info":"pogodnie {{ states(''sensor.stacja_pogodowa_solar_radiation'')
-            | round(0) }}W/m² · zachód +40min"}
-
-            '
-    default:
-    - delay:
-        minutes: 90
-    - action: switch.turn_on
-      target:
-        entity_id: switch.porecz_klatka_schodowa_socket_1
-    - action: logbook.log
-      data:
-        name: Poręcz klatka
-        entity_id: switch.porecz_klatka_schodowa_socket_1
-        message: 'WŁĄCZONO | zachód ±0 | pochmurnie | radiation: {{ states(''sensor.stacja_pogodowa_solar_radiation'')
-          | round(0) }} W/m²
-
-          '
-    - action: script.log_push
-      data:
-        wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz", "akcja":"ON","info":"pochmurnie
-          {{ states(''sensor.stacja_pogodowa_solar_radiation'') | round(0) }}W/m²
-          · zachód ±0"}
-
-          '
-  mode: single
-
-- id: porecz_wlacz_rolety_pietro
-  alias: "Poręcz: włącz przy zamknięciu rolet piętra"
+- id: porecz_wlacz_ciemno
+  alias: "Poręcz: włącz gdy ciemno"
   description: >
-    Gdy ręcznie zamknięto rolety piętra (scena), a słońce jest pod horyzontem
-    — włącz poręcz od razu, bez czekania na automatyzację wieczorną.
+    Włącza gdy indoor lux spada poniżej 50 przez 3 minuty.
+    Brak suppressji ruchu — poręcz ON nie może spowodować spadku lux,
+    więc pętla zwrotna w tym kierunku nie grozi.
   trigger:
-    - platform: state
-      entity_id: scene.otworz_rolety_pietro_duplicate
+    - platform: numeric_state
+      entity_id: sensor.ruch_i_swiatlo_gora_illuminance
+      below: 50
+      for:
+        minutes: 3
   condition:
     - condition: state
       entity_id: switch.porecz_klatka_schodowa_socket_1
@@ -477,213 +421,96 @@
       data:
         name: Poręcz klatka
         entity_id: switch.porecz_klatka_schodowa_socket_1
-        message: WŁĄCZONO | zamknięcie rolet piętra
+        message: >
+          WŁĄCZONO | lux < 50 przez 3 min |
+          lux: {{ states('sensor.ruch_i_swiatlo_gora_illuminance') | round(0) }} lx
     - action: script.log_push
       data:
-        wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz","akcja":"ON","info":"zamknięcie rolet piętra"}'
+        wpis: >-
+          {%- set i = states('sensor.ruch_i_swiatlo_gora_illuminance')|float(0) -%}
+          {%- set o = states('sensor.stacja_pogodowa_solar_lux')|float(0) -%}
+          {%- set p = states('sensor.swiatlo_pora_dnia')|float(0) -%}
+          {%- set wx = states('weather.forecast_home') -%}
+          {%- set r = 'noc' if p < 12 else ('zmierzch' if p < 35 else ('rolety zamknięte?' if (o > 800 and i < 50) else ('pochmurno' if o < 300 else 'ciemno'))) -%}
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"porecz","akcja":"ON","info":"{{ r }} · {{ i|round(0)|int }}lx / {{ o|round(0)|int }}lx dwór · {{ p|round(0)|int }}% dnia · {{ wx }}"}
   mode: single
 
-- id: porecz_wylacz_rano
-  alias: "Poręcz: wyłącz rano"
-  triggers:
-  - event: sunrise
-    offset: 00:10:00
-    trigger: sun
-  conditions:
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: device_tracker.iphone_tk
-      state: home
-    - condition: state
-      entity_id: device_tracker.iphone_monika
-      state: home
-  actions:
-  - choose:
-    - conditions:
-      - condition: template
-        value_template: '{{ states(''weather.forecast_home'') in [''sunny'',''partlycloudy'',''clear-night'']
-          and is_state(''input_boolean.rolety_salon_opuszczone'', ''off'') }}'
-      sequence:
-      - target:
-          entity_id: switch.porecz_klatka_schodowa_socket_1
-        action: switch.turn_off
-      - action: logbook.log
-        data:
-          name: Poręcz klatka
-          entity_id: switch.porecz_klatka_schodowa_socket_1
-          message: 'WYŁĄCZONO | wschód +10 min | pogodnie | weather: {{ states(''weather.forecast_home'') }}'
-      - action: script.log_push
-        data:
-          wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz","akcja":"OFF","info":"pogodnie · {{ states(''weather.forecast_home'') }} · wschód +10min"}'
-    - conditions:
-      - condition: template
-        value_template: '{{ is_state(''input_boolean.rolety_salon_opuszczone'', ''on'') }}'
-      sequence:
-      - action: logbook.log
-        data:
-          name: Poręcz klatka
-          entity_id: switch.porecz_klatka_schodowa_socket_1
-          message: 'POZOSTAWIONO | wschód +10 min | rolety salonu opuszczone — salon ciemny'
-      - action: script.log_push
-        data:
-          wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz","akcja":"KEEP","info":"rolety salon opuszczone · wschód +10min"}'
-    default:
-    - delay:
-        minutes: 80
-    - choose:
-      - conditions:
-        - condition: template
-          value_template: '{{ is_state(''input_boolean.rolety_salon_opuszczone'', ''off'') }}'
-        sequence:
-        - target:
-            entity_id: switch.porecz_klatka_schodowa_socket_1
-          action: switch.turn_off
-        - action: logbook.log
-          data:
-            name: Poręcz klatka
-            entity_id: switch.porecz_klatka_schodowa_socket_1
-            message: 'WYŁĄCZONO | wschód +90 min | pochmurnie | weather: {{ states(''weather.forecast_home'') }}'
-        - action: script.log_push
-          data:
-            wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz","akcja":"OFF","info":"pochmurnie · {{ states(''weather.forecast_home'') }} · wschód +90min"}'
-      default:
-      - action: logbook.log
-        data:
-          name: Poręcz klatka
-          entity_id: switch.porecz_klatka_schodowa_socket_1
-          message: 'POZOSTAWIONO | wschód +90 min | rolety salonu opuszczone — salon ciemny'
-      - action: script.log_push
-        data:
-          wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz","akcja":"KEEP","info":"rolety salon opuszczone · wschód +90min"}'
-  mode: single
-
-- id: porecz_wylacz_po_roletach
-  alias: "Poręcz: wyłącz po otwarciu rolet salonu"
+- id: porecz_wylacz_jasno
+  alias: "Poręcz: wyłącz gdy jasno"
   description: >
-    Jeśli rano poręcz została przesunięta (rolety były zamknięte) —
-    wyłącz ją gdy rolety zostaną otwarte. Loguje z informacją o przesunięciu.
-
+    Wyłącza gdy indoor lux utrzymuje się powyżej 120 przez 5 minut.
+    Suppressja ruchu (5 min) chroni przed fałszywym wyłączeniem gdy
+    taśma zaświeciła się na ruch i chwilowo podniosła odczyt lux.
   trigger:
-    - platform: state
-      entity_id: input_boolean.rolety_salon_opuszczone
-      to: 'off'
-
+    - platform: numeric_state
+      entity_id: sensor.ruch_i_swiatlo_gora_illuminance
+      above: 120
+      for:
+        minutes: 5
   condition:
-    - condition: state
-      entity_id: sun.sun
-      state: above_horizon
     - condition: state
       entity_id: switch.porecz_klatka_schodowa_socket_1
       state: 'on'
-    - condition: time
-      before: "13:00:00"
-
+    - condition: template
+      value_template: >
+        {{ (now() - states.binary_sensor.ruch_i_swiatlo_gora.last_changed)
+           .total_seconds() > 300 }}
   action:
     - action: switch.turn_off
       target:
         entity_id: switch.porecz_klatka_schodowa_socket_1
-
     - action: logbook.log
       data:
-        name: "Poręcz klatka"
-        entity_id: switch.porecz_klatka_schodowa_socket_1
-        message: "WYŁĄCZONO | rolety otwarte | przesunięto z rana (rolety były zamknięte)"
-
-    - action: script.log_push
-      data:
-        wpis: >
-          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"porecz",
-          "akcja":"OFF","info":"rolety otwarte o {{ now().strftime('%H:%M') }} · przesunięto z rana"}
-
-  mode: single
-
-- id: porecz_wlacz_powrot
-  alias: "Poręcz: włącz po zmroku"
-  description: >
-    Włącza poręcz gdy zapada zmrok i ktoś jest w domu (trigger: zachód +15 min)
-    lub gdy ktoś wraca do domu po zachodzie słońca.
-
-  trigger:
-    - platform: sun
-      event: sunset
-      offset: "00:15:00"
-    - platform: state
-      entity_id:
-        - device_tracker.iphone_tk
-        - device_tracker.iphone_monika
-      to: home
-
-  condition:
-    - condition: state
-      entity_id: sun.sun
-      state: below_horizon
-    - condition: state
-      entity_id: switch.porecz_klatka_schodowa_socket_1
-      state: 'off'
-    - condition: or
-      conditions:
-        - condition: state
-          entity_id: device_tracker.iphone_tk
-          state: home
-        - condition: state
-          entity_id: device_tracker.iphone_monika
-          state: home
-
-  action:
-    - action: switch.turn_on
-      target:
-        entity_id: switch.porecz_klatka_schodowa_socket_1
-
-    - action: logbook.log
-      data:
-        name: "Poręcz klatka"
+        name: Poręcz klatka
         entity_id: switch.porecz_klatka_schodowa_socket_1
         message: >
-          WŁĄCZONO |
-          {% if trigger.platform == 'sun' %}zachód słońca +15 min
-          {% else %}powrót do domu |
-          kto: {% if trigger.entity_id == 'device_tracker.iphone_tk' %}Tomek{% else %}Monika{% endif %}
-          {% endif %}
-          | radiation: {{ states('sensor.stacja_pogodowa_solar_radiation') | round(0) }} W/m²
-
+          WYŁĄCZONO | lux > 120 przez 5 min |
+          lux: {{ states('sensor.ruch_i_swiatlo_gora_illuminance') | round(0) }} lx
     - action: script.log_push
       data:
-        wpis: >
-          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"porecz","akcja":"ON",
-          "info":"{% if trigger.platform == 'sun' %}zachód słońca{% else %}powrót po zmroku · {% if trigger.entity_id == 'device_tracker.iphone_tk' %}Tomek{% else %}Monika{% endif %}{% endif %}"}
-
+        wpis: >-
+          {%- set i = states('sensor.ruch_i_swiatlo_gora_illuminance')|float(0) -%}
+          {%- set o = states('sensor.stacja_pogodowa_solar_lux')|float(0) -%}
+          {%- set p = states('sensor.swiatlo_pora_dnia')|float(0) -%}
+          {%- set wx = states('weather.forecast_home') -%}
+          {%- set r = 'noc' if p < 12 else ('zmierzch' if p < 35 else ('naturalnie jasno' if o > 500 else ('lampa włączona?' if i > o * 2 + 30 else 'jasno'))) -%}
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"porecz","akcja":"OFF","info":"{{ r }} · {{ i|round(0)|int }}lx / {{ o|round(0)|int }}lx dwór · {{ p|round(0)|int }}% dnia · {{ wx }}"}
   mode: single
+
 - id: porecz_wylacz_failsafe
   alias: "Poręcz: wyłącz failsafe (12:00)"
-  description: 'Awaryjnie wyłącza oświetlenie o 12:00 jeśli nadal świeci.
-
-    '
+  description: >
+    Awaryjnie wyłącza o 12:00 jeśli poręcz nadal świeci mimo jasnego dnia.
+    Warunek lux > 80 chroni przed wyłączeniem gdy faktycznie jest ciemno
+    (np. pochmurny dzień z zamkniętymi roletami).
   trigger:
-  - platform: time
-    at: '12:00:00'
+    - platform: time
+      at: '12:00:00'
   condition:
-  - condition: state
-    entity_id: switch.porecz_klatka_schodowa_socket_1
-    state: 'on'
+    - condition: state
+      entity_id: switch.porecz_klatka_schodowa_socket_1
+      state: 'on'
+    - condition: numeric_state
+      entity_id: sensor.ruch_i_swiatlo_gora_illuminance
+      above: 80
   action:
-  - action: switch.turn_off
-    target:
-      entity_id: switch.porecz_klatka_schodowa_socket_1
-  - action: logbook.log
-    data:
-      name: Poręcz klatka
-      entity_id: switch.porecz_klatka_schodowa_socket_1
-      message: 'WYŁĄCZONO | failsafe 12:00 | switch był nadal włączony | radiation:
-        {{ states(''sensor.stacja_pogodowa_solar_radiation'') | round(0) }} W/m²
-
-        '
-  - action: script.log_push
-    data:
-      wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"porecz", "akcja":"OFF","info":"⚠️
-        failsafe 12:00 · switch był nadal włączony"}
-
-        '
+    - action: switch.turn_off
+      target:
+        entity_id: switch.porecz_klatka_schodowa_socket_1
+    - action: logbook.log
+      data:
+        name: Poręcz klatka
+        entity_id: switch.porecz_klatka_schodowa_socket_1
+        message: >
+          WYŁĄCZONO | failsafe 12:00 |
+          lux: {{ states('sensor.ruch_i_swiatlo_gora_illuminance') | round(0) }} lx
+    - action: script.log_push
+      data:
+        wpis: >-
+          {%- set i = states('sensor.ruch_i_swiatlo_gora_illuminance')|float(0) -%}
+          {%- set o = states('sensor.stacja_pogodowa_solar_lux')|float(0) -%}
+          {%- set wx = states('weather.forecast_home') -%}
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"porecz","akcja":"OFF","info":"⚠️ failsafe 12:00 · {{ i|round(0)|int }}lx / {{ o|round(0)|int }}lx dwór · {{ wx }}"}
   mode: single
 
 # ── Lampka wejście ────────────────────────────────────────────────────────────
@@ -801,6 +628,8 @@
       entity_id: sun.sun
       state: below_horizon
   action:
+    - variables:
+        lamp_was_off: "{{ is_state('switch.living_room_lampa_wejscie', 'off') }}"
     - action: switch.turn_on
       target:
         entity_id: switch.living_room_lampa_wejscie
@@ -809,15 +638,17 @@
         name: Lampka wejście
         entity_id: switch.living_room_lampa_wejscie
         message: >
-          WŁĄCZONO | powrót nocą (10 min) |
+          {% if lamp_was_off %}WŁĄCZONO{% else %}już świeciła{% endif %} | powrót nocą (10 min) |
           kto: {% if trigger.entity_id == 'device_tracker.iphone_tk' %}Tomek{% else %}Monika{% endif %}
     - action: script.log_push
       data:
         wpis: >
-          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"lampka_wejscie","akcja":"ON",
-          "info":"powrót nocą · {% if trigger.entity_id == 'device_tracker.iphone_tk' %}Tomek{% else %}Monika{% endif %}"}
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"lampka_wejscie","akcja":"{{ 'ON' if lamp_was_off else 'INFO' }}",
+          "info":"powrót nocą · {% if trigger.entity_id == 'device_tracker.iphone_tk' %}Tomek{% else %}Monika{% endif %}{{ '' if lamp_was_off else ' · lampa już świeciła' }}"}
     - delay:
         minutes: 10
+    - condition: template
+      value_template: "{{ lamp_was_off }}"
     - action: switch.turn_off
       target:
         entity_id: switch.living_room_lampa_wejscie
@@ -2042,7 +1873,8 @@
   alias: "Tryb nocny: aktywuj"
   description: >
     Po włączeniu input_boolean.tryb_noc: sprawdza otwarte kontaktrony,
-    zamyka rolety 1–5,8–13, zamyka lamele pergoli, wyłącza biuro i wiatrak.
+    zamyka rolety 1–5,8–13, zamyka lamele pergoli, wyłącza biuro i wiatrak,
+    wyłącza sople (switch.wtyczka1 przed domem, switch.wtyczka2 pergola).
     Wysyła podsumowanie "Dobranoc".
 
   trigger:
@@ -2057,6 +1889,7 @@
         pergola_otwarta: "{{ is_state('cover.teleco_leds2', 'open') }}"
         garden_ambient_wlaczone: "{{ is_state('input_boolean.garden_ambient', 'on') }}"
         domek_wlaczony: "{{ is_state('switch.domek_ogrodowy_socket_1', 'on') }}"
+        sople_wlaczone: "{{ is_state('switch.wtyczka1', 'on') or is_state('switch.wtyczka2', 'on') }}"
         otwarte_lista: >
           {% set classes = ['door', 'window', 'opening', 'garage_door'] %}
           {% set ns = namespace(lista=[]) %}
@@ -2156,6 +1989,16 @@
           target:
             entity_id: switch.domek_ogrodowy_socket_1
 
+    - if:
+        - condition: template
+          value_template: "{{ sople_wlaczone }}"
+      then:
+        - action: switch.turn_off
+          target:
+            entity_id:
+              - switch.wtyczka1
+              - switch.wtyczka2
+
     - action: logbook.log
       data:
         name: "Tryb nocny"
@@ -2167,6 +2010,7 @@
           {% if pergola_otwarta %}pergola zamknięta | {% endif %}
           {% if garden_ambient_wlaczone %}garden ambient wyłączony | {% endif %}
           {% if domek_wlaczony %}domek ogrodowy wyłączony | {% endif %}
+          {% if sople_wlaczone %}sople wyłączone | {% endif %}
           otwarte czujniki: {{ otwarte_ile }}
 
     - action: script.log_push
@@ -2189,6 +2033,7 @@
           {% if biuro_wlaczone %}🔌 Biuro wyłączone. {% endif %}
           {% if wiatrak_wlaczony %}💨 Wiatrak wyłączony. {% endif %}
           {% if domek_wlaczony %}🏡 Domek ogrodowy wyłączony. {% endif %}
+          {% if sople_wlaczone %}✨ Sople wyłączone. {% endif %}
 
     - action: notify.send_message
       target:
@@ -2203,6 +2048,7 @@
           {% if biuro_wlaczone %}🔌 Biuro wyłączone. {% endif %}
           {% if wiatrak_wlaczony %}💨 Wiatrak wyłączony. {% endif %}
           {% if domek_wlaczony %}🏡 Domek ogrodowy wyłączony. {% endif %}
+          {% if sople_wlaczone %}✨ Sople wyłączone. {% endif %}
 
   mode: single
 
@@ -2451,5 +2297,139 @@
           "otwarte":{{ otwarte | count }},"trigger":"{{ trigger.id | default('?') }}",
           "lista":"{% for s in otwarte %}{{ states[s].attributes.friendly_name }}{% if not loop.last %} | {% endif %}{% endfor %}"}
   mode: single
+- id: jarzeniowka_pora_dnia_zastosuj
+  alias: "Jarzeniówka: śledzenie pory dnia — zastosuj"
+  description: >
+    Ustawia jasność i barwę wg sensor.swiatlo_pora_dnia: color_temp_kelvin (>=2000 K) albo
+    rgb_color (głęboki bursztyn/brąz). Komenda tylko przy realnej zmianie, z histerezą trybu.
+  triggers:
+    - trigger: state
+      entity_id: sensor.swiatlo_pora_dnia
+    - trigger: state
+      entity_id: light.jarzeniowka
+      from: "off"
+      to: "on"
+    - trigger: state
+      entity_id: input_boolean.jarzeniowka_pora_dnia
+      to: "on"
+    - trigger: homeassistant
+      event: start
+  conditions:
+    - condition: state
+      entity_id: input_boolean.jarzeniowka_pora_dnia
+      state: "on"
+    - condition: state
+      entity_id: light.jarzeniowka
+      state: "on"
+    - condition: template
+      value_template: >
+        {{ states('sensor.swiatlo_pora_dnia') | is_number
+           and state_attr('sensor.swiatlo_pora_dnia', 'rgb_color') is not none }}
+  actions:
+    - variables:
+        tb: "{{ states('sensor.swiatlo_pora_dnia') | int(0) }}"
+        tk: "{{ state_attr('sensor.swiatlo_pora_dnia', 'color_temp_kelvin') | int(4000) }}"
+        tm: "{{ state_attr('sensor.swiatlo_pora_dnia', 'mired') | int(250) }}"
+        trgb: "{{ state_attr('sensor.swiatlo_pora_dnia', 'rgb_color') }}"
+        cb: "{{ ((state_attr('light.jarzeniowka', 'brightness') | int(0)) / 2.55) | round(0) | int }}"
+        ck: "{{ state_attr('light.jarzeniowka', 'color_temp_kelvin') | int(0) }}"
+        crgb: "{{ state_attr('light.jarzeniowka', 'rgb_color') | default([0, 0, 0], true) }}"
+        cm: "{{ state_attr('light.jarzeniowka', 'color_mode') }}"
+    - variables:
+        use_rgb: "{{ (tm > 485) if cm == 'rgb' else (tm > 515) }}"
+    - variables:
+        bri_changed: "{{ (cb - tb) | abs >= [1, cb * 0.07] | max }}"
+        col_changed: >
+          {% if use_rgb %}
+            {{ cm != 'rgb' or ((crgb[1] - trgb[1]) | abs + (crgb[2] - trgb[2]) | abs) >= 6 }}
+          {% else %}
+            {{ cm != 'color_temp' or ck == 0 or ((1000000 / ck) - (1000000 / tk)) | abs >= 10 }}
+          {% endif %}
+    - condition: template
+      value_template: "{{ bri_changed or col_changed }}"
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ use_rgb }}"
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: light.jarzeniowka
+              data:
+                brightness_pct: "{{ [1, tb] | max }}"
+                rgb_color: "{{ trgb }}"
+      default:
+        - action: light.turn_on
+          target:
+            entity_id: light.jarzeniowka
+          data:
+            brightness_pct: "{{ [1, tb] | max }}"
+            color_temp_kelvin: "{{ tk }}"
+    - delay: "00:00:10"
+  mode: single
+  max_exceeded: silent
 
+- id: jarzeniowka_pora_dnia_reczna_zmiana
+  alias: "Jarzeniówka: śledzenie pory dnia — wyłącz przy ręcznej zmianie"
+  description: >
+    Jeśli użytkownik ręcznie zmieni jasność/kolor/efekt (np. w more-info) przy aktywnym
+    trybie pory dnia, tryb się wyłącza — tak jak "manual control" w Adaptive Lighting.
+  triggers:
+    - trigger: state
+      entity_id: light.jarzeniowka
+  conditions:
+    - condition: state
+      entity_id: input_boolean.jarzeniowka_pora_dnia
+      state: "on"
+    - condition: template
+      value_template: >
+        {% set f = trigger.from_state %}{% set t = trigger.to_state %}
+        {{ f is not none and t is not none and f.state == 'on' and t.state == 'on'
+           and t.context.user_id is not none and t.context.parent_id is none
+           and (f.attributes.brightness != t.attributes.brightness
+                or f.attributes.rgb_color != t.attributes.rgb_color
+                or f.attributes.effect != t.attributes.effect) }}
+  actions:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.jarzeniowka_pora_dnia
+  mode: single
 
+- id: sople_wylacz_failsafe
+  alias: "Sople: wyłącz failsafe (01:00)"
+  description: >
+    Awaryjnie wyłącza lampki-sople (switch.wtyczka1 przed domem,
+    switch.wtyczka2 pergola) o 1:00, jeśli tryb nocny nie zadziałał.
+  trigger:
+    - platform: time
+      at: '01:00:00'
+  condition:
+    - condition: or
+      conditions:
+        - condition: state
+          entity_id: switch.wtyczka1
+          state: 'on'
+        - condition: state
+          entity_id: switch.wtyczka2
+          state: 'on'
+  action:
+    - variables:
+        lista: >
+          {{ [is_state('switch.wtyczka1','on') and 'przed domem' or '',
+              is_state('switch.wtyczka2','on') and 'pergola' or ''] | select | join(' + ') }}
+    - action: switch.turn_off
+      target:
+        entity_id:
+          - switch.wtyczka1
+          - switch.wtyczka2
+    - action: logbook.log
+      data:
+        name: Sople
+        entity_id: switch.wtyczka1
+        message: "WYŁĄCZONO | failsafe 01:00 | {{ lista }}"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"sople",
+          "akcja":"OFF","info":"⚠️ failsafe 01:00 · {{ lista }}"}
+  mode: single

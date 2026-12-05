@@ -3,7 +3,7 @@
  * Log History Card — Timeline · Ikony · Avatary · Paginacja
  *
  * Czyta wpisy JSON z input_text.log_h1 … input_text.log_hN
- * Obsługiwane typy: porecz | szambo | wjazd | kontaktrony_22 | kontaktrony_deszcz | kwiaty | wiatrak_biuro | biuro_prad | nawodnienie_ogrod2 | garden_ambient
+ * Obsługiwane typy: porecz | szambo | wjazd | kontaktrony_22 | kontaktrony_deszcz | kwiaty | wiatrak_biuro | biuro_prad | nawodnienie_ogrod2 | garden_ambient | lampka_wejscie | sople
  *
  * Config:
  *   slots:     (optional) liczba slotów do odczytu, default: 50
@@ -332,6 +332,19 @@ function iconSvg(e) {
     `);
   }
 
+  if (e.typ === 'sople') {
+    const on  = e.akcja === 'ON';
+    const col = on ? 'rgba(255,200,110,0.92)' : 'rgba(150,150,155,0.55)';
+    return s(col, c => `
+      <path d="M2.5 8 L12 2.5 L21.5 8" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      ${[[5,6.8,6],[8.5,4.8,10],[12,3.8,7],[15.5,4.8,12],[19,6.8,7]].map(([x,y,l]) =>
+        `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+l}" stroke="${c.replace(/[\d.]+\)$/, '0.35)')}" stroke-width="0.8"/>` +
+        Array.from({length: Math.floor(l/3)+1}, (_, j) =>
+          `<circle cx="${x}" cy="${y+1.5+j*3}" r="1.1" fill="${c.replace(/[\d.]+\)$/, on ? '0.95)' : '0.45)')}"/>`).join('')
+      ).join('')}
+    `);
+  }
+
   if (e.typ === 'lampka_wejscie') {
     const col = e.akcja === 'ON' ? 'rgba(255,160,80,0.90)' : 'rgba(150,150,155,0.50)';
     return s(col, c => `
@@ -405,6 +418,10 @@ function nodeStyle(e) {
   if (e.typ === 'tryb_noc')
     return e.akcja === 'ON'
       ? { bg: 'rgba(94,92,230,0.14)',  outline: 'rgba(94,92,230,0.28)' }
+      : { bg: 'rgba(99,99,102,0.14)',  outline: 'rgba(99,99,102,0.20)' };
+  if (e.typ === 'sople')
+    return e.akcja === 'ON'
+      ? { bg: 'rgba(255,200,110,0.13)', outline: 'rgba(255,200,110,0.25)' }
       : { bg: 'rgba(99,99,102,0.14)',  outline: 'rgba(99,99,102,0.20)' };
   if (e.typ === 'lampka_wejscie')
     return e.akcja === 'ON'
@@ -572,6 +589,15 @@ function titleAndDetail(e, PEOPLE) {
       titleColor:   on ? 'rgba(94,92,230,0.90)' : 'rgba(150,150,155,0.60)',
       titleText:    on ? 'Tryb nocny — aktywowany' : 'Tryb nocny — wyłączony',
       detail:       details.join(' · ') || (e.info ?? ''),
+      avatarPeople: null,
+    };
+  }
+  if (e.typ === 'sople') {
+    const on = e.akcja === 'ON';
+    return {
+      titleColor:   on ? 'rgba(255,200,110,0.92)' : 'rgba(150,150,155,0.60)',
+      titleText:    on ? 'Sople — włączono' : 'Sople — wyłączono',
+      detail:       e.info ?? '',
       avatarPeople: null,
     };
   }

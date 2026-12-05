@@ -10943,7 +10943,7 @@ window.customCards.push({
  * Log History Card — Timeline · Ikony · Avatary · Paginacja
  *
  * Czyta wpisy JSON z input_text.log_h1 … input_text.log_hN
- * Obsługiwane typy: porecz | szambo | wjazd | kontaktrony_22 | kontaktrony_deszcz | kwiaty | wiatrak_biuro | biuro_prad | nawodnienie_ogrod2 | garden_ambient
+ * Obsługiwane typy: porecz | szambo | wjazd | kontaktrony_22 | kontaktrony_deszcz | kwiaty | wiatrak_biuro | biuro_prad | nawodnienie_ogrod2 | garden_ambient | lampka_wejscie | sople
  *
  * Config:
  *   slots:     (optional) liczba slotów do odczytu, default: 50
@@ -11272,6 +11272,19 @@ function iconSvg(e) {
     `);
   }
 
+  if (e.typ === 'sople') {
+    const on  = e.akcja === 'ON';
+    const col = on ? 'rgba(255,200,110,0.92)' : 'rgba(150,150,155,0.55)';
+    return s(col, c => `
+      <path d="M2.5 8 L12 2.5 L21.5 8" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      ${[[5,6.8,6],[8.5,4.8,10],[12,3.8,7],[15.5,4.8,12],[19,6.8,7]].map(([x,y,l]) =>
+        `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+l}" stroke="${c.replace(/[\d.]+\)$/, '0.35)')}" stroke-width="0.8"/>` +
+        Array.from({length: Math.floor(l/3)+1}, (_, j) =>
+          `<circle cx="${x}" cy="${y+1.5+j*3}" r="1.1" fill="${c.replace(/[\d.]+\)$/, on ? '0.95)' : '0.45)')}"/>`).join('')
+      ).join('')}
+    `);
+  }
+
   if (e.typ === 'lampka_wejscie') {
     const col = e.akcja === 'ON' ? 'rgba(255,160,80,0.90)' : 'rgba(150,150,155,0.50)';
     return s(col, c => `
@@ -11345,6 +11358,10 @@ function nodeStyle(e) {
   if (e.typ === 'tryb_noc')
     return e.akcja === 'ON'
       ? { bg: 'rgba(94,92,230,0.14)',  outline: 'rgba(94,92,230,0.28)' }
+      : { bg: 'rgba(99,99,102,0.14)',  outline: 'rgba(99,99,102,0.20)' };
+  if (e.typ === 'sople')
+    return e.akcja === 'ON'
+      ? { bg: 'rgba(255,200,110,0.13)', outline: 'rgba(255,200,110,0.25)' }
       : { bg: 'rgba(99,99,102,0.14)',  outline: 'rgba(99,99,102,0.20)' };
   if (e.typ === 'lampka_wejscie')
     return e.akcja === 'ON'
@@ -11512,6 +11529,15 @@ function titleAndDetail(e, PEOPLE) {
       titleColor:   on ? 'rgba(94,92,230,0.90)' : 'rgba(150,150,155,0.60)',
       titleText:    on ? 'Tryb nocny — aktywowany' : 'Tryb nocny — wyłączony',
       detail:       details.join(' · ') || (e.info ?? ''),
+      avatarPeople: null,
+    };
+  }
+  if (e.typ === 'sople') {
+    const on = e.akcja === 'ON';
+    return {
+      titleColor:   on ? 'rgba(255,200,110,0.92)' : 'rgba(150,150,155,0.60)',
+      titleText:    on ? 'Sople — włączono' : 'Sople — wyłączono',
+      detail:       e.info ?? '',
       avatarPeople: null,
     };
   }
@@ -19214,6 +19240,18 @@ window.customCards.push({
     this._postLampEntity       = config.post_lamp_entity        || null;
     this._postLampName         = config.post_lamp_name          || 'Słupek świecący';
     this._postLampPowerEntity  = config.post_lamp_power_entity  || null;
+    // icicle string lights (sople) — front of house + pergola
+    this._icicles = [
+      { key: 'if', variant: 'house',
+        entity: config.icicle_front_entity       || null,
+        name:   config.icicle_front_name         || 'Sople — front',
+        power:  config.icicle_front_power_entity || null },
+      { key: 'ip', variant: 'pergola',
+        entity: config.icicle_pergola_entity       || null,
+        name:   config.icicle_pergola_name         || 'Sople — pergola',
+        power:  config.icicle_pergola_power_entity || null },
+    ];
+    this._icicleState = {};
   }
 
   set hass(hass) {
@@ -19262,6 +19300,13 @@ window.customCards.push({
         this._updatePostLamp(pl.state === 'on', isNaN(pw) ? null : pw);
       }
     }
+    for (const ic of this._icicles) {
+      if (!ic.entity) continue;
+      const st = hass.states[ic.entity];
+      if (!st) continue;
+      const pw = ic.power ? parseFloat(hass.states[ic.power]?.state) : NaN;
+      this._updateIcicle(ic, st.state === 'on', isNaN(pw) ? null : pw, st.last_changed, st.state);
+    }
     const lightPower = this._lightPowerEntity ? parseFloat(hass.states[this._lightPowerEntity]?.state) : NaN;
     this._lightPower = isNaN(lightPower) ? null : lightPower;
   }
@@ -19287,6 +19332,10 @@ window.customCards.push({
   _svcPostLamp(on) {
     const domain = this._postLampEntity.split('.')[0];
     this._hass.callService(domain, on ? 'turn_on' : 'turn_off', { entity_id: this._postLampEntity });
+  }
+  _svcIcicle(ic, on) {
+    const domain = ic.entity.split('.')[0];
+    this._hass.callService(domain, on ? 'turn_on' : 'turn_off', { entity_id: ic.entity });
   }
 
   // ── louver glyph ──
@@ -19401,6 +19450,55 @@ window.customCards.push({
       <ellipse cx="16" cy="29.5" rx="5.5" ry="2" fill="rgba(255,220,130,.28)" opacity="${bOp}" style="filter:blur(2px)"/>`;
   }
 
+  // ── icicle string lights glyph (sople) ──
+  // variant 'house'   — gable roof with snow cap, strands hang from both slopes
+  // variant 'pergola' — horizontal beam on two posts, strands hang from the beam
+  // Bulbs twinkle (staggered CSS animation) when on — redraw only on state change.
+  _drawIcicles(on, variant) {
+    const bulbOn  = '#ffd27a';
+    const bulbOff = '#2a2c38';
+    const wire    = on ? 'rgba(255,210,140,.28)' : 'rgba(255,255,255,.10)';
+    let frame = '', strands = [];
+    if (variant === 'pergola') {
+      frame = `
+        <rect x="2" y="6" width="2.2" height="25" rx="1" fill="#252a38"/>
+        <rect x="27.8" y="6" width="2.2" height="25" rx="1" fill="#252a38"/>
+        <rect x="0.5" y="3.5" width="31" height="3.2" rx="1.2" fill="#323a4c" stroke="rgba(255,255,255,.10)" stroke-width=".5"/>`;
+      const xs = [6.5, 9.8, 13.1, 16.4, 19.7, 23, 26.2];
+      const ls = [11, 6, 15, 8, 17, 7, 12];
+      strands = xs.map((x, i) => ({ x, y: 6.9, len: ls[i] }));
+    } else {
+      // gable: apex (16,4), eaves (1,15) / (31,15)
+      frame = `
+        <path d="M5 15.5 V30.5 H27 V15.5" fill="none" stroke="rgba(255,255,255,${on ? '.10' : '.07'})" stroke-width=".7"/>
+        <path d="M10 30.5 V20 L16 15 L22 20 V30.5" fill="${on ? 'rgba(255,190,100,.16)' : 'rgba(255,255,255,.025)'}" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>
+        <path d="M1 15 L16 4 L31 15" fill="none" stroke="#323a4c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M2.2 13.2 L16 3.1 L29.8 13.2" fill="none" stroke="rgba(232,240,255,.55)" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const roofY = x => 15 - (11 * (16 - Math.abs(x - 16))) / 15 + 1.4;
+      const xs = [3.5, 6.5, 9.5, 12.5, 19.5, 22.5, 25.5, 28.5];
+      const ls = [5, 10, 7, 12, 11, 7, 10, 5];
+      strands = xs.map((x, i) => ({ x, y: roofY(x), len: ls[i] }));
+    }
+    let wires = '', bulbs = '';
+    strands.forEach((s, i) => {
+      const y2 = s.y + s.len;
+      wires += `<line x1="${s.x}" y1="${s.y.toFixed(1)}" x2="${s.x}" y2="${y2.toFixed(1)}" stroke="${wire}" stroke-width=".5"/>`;
+      for (let j = 0, y = s.y + 2; y <= y2 + 0.01; j++, y += 3) {
+        if (on) {
+          const dl  = (((i * 37 + j * 53) % 17) / 10).toFixed(1);
+          const dur = (1.3 + ((i * 13 + j * 7) % 9) / 6).toFixed(2);
+          bulbs += `<circle class="ic-bulb tw" cx="${s.x}" cy="${y.toFixed(1)}" r="1.05" fill="${bulbOn}" style="--dl:${dl}s;--d:${dur}s"/>`;
+        } else {
+          bulbs += `<circle cx="${s.x}" cy="${y.toFixed(1)}" r=".95" fill="${bulbOff}" stroke="rgba(255,255,255,.08)" stroke-width=".35"/>`;
+        }
+      }
+    });
+    const halo = on
+      ? `<ellipse cx="16" cy="${variant === 'pergola' ? 16 : 17}" rx="14" ry="9" fill="rgba(255,200,110,.14)" style="filter:blur(4px)"/>`
+      : '';
+    return `${halo}${frame}${wires}<g style="filter:${on ? 'drop-shadow(0 0 1.6px rgba(255,190,90,.95))' : 'none'}">${bulbs}</g>`;
+  }
+
   // ── ceiling LED spot glyph ──
   _drawSpot(bri) {
     const t  = Math.max(0, Math.min(1, bri / 100));
@@ -19447,7 +19545,22 @@ window.customCards.push({
   _render() {
     const PRESETS = [0, 33, 66, 100];
     const hasGarden = this._orbsEntity || this._spotGEntity;
-    const hasFront  = this._entryLampEntity || this._postLampEntity;
+    const icF = this._icicles[0], icP = this._icicles[1];
+    const hasFront  = this._entryLampEntity || this._postLampEntity || icF.entity;
+    const icicleRow = ic => `
+          <div class="row icicle">
+            <div class="iconbox" id="${ic.key}-iconbox">
+              <svg id="${ic.key}-icon" width="30" height="30" viewBox="0 0 32 32" overflow="visible"></svg>
+            </div>
+            <div class="mid">
+              <div class="name">${ic.name}</div>
+              <div class="status" id="${ic.key}-status">\u2014</div>
+            </div>
+            <div class="seg" id="${ic.key}-seg">
+              <button type="button" data-val="off">Wy\u0142</button>
+              <button type="button" data-val="on">W\u0142</button>
+            </div>
+          </div>`;
 
     this.shadowRoot.innerHTML = `
     <style>
@@ -19507,6 +19620,17 @@ window.customCards.push({
       .iconbox.light-active  { animation:light-pulse  3.0s ease-in-out infinite; }
       .iconbox.entry-active  { animation:entry-pulse  2.6s ease-in-out infinite; }
       .iconbox.post-active   { animation:post-pulse   3.0s ease-in-out infinite; }
+      @keyframes icicle-pulse {
+        0%,100%{ box-shadow:0 0 0 0px rgba(255,200,110,0) }
+        50%    { box-shadow:0 0 0 5px rgba(255,200,110,.18) }
+      }
+      @keyframes icicle-twinkle {
+        0%,100%{ opacity:1 }
+        40%    { opacity:.18 }
+        60%    { opacity:.35 }
+      }
+      .iconbox.icicle-active { animation:icicle-pulse 2.4s ease-in-out infinite; }
+      .ic-bulb.tw { animation:icicle-twinkle var(--d,1.8s) ease-in-out var(--dl,0s) infinite; }
 
       /* ── header ── */
       .hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -19598,6 +19722,8 @@ window.customCards.push({
       .entry .seg button.on.zero { background:rgba(255,255,255,.08); color:rgba(255,255,255,.75); box-shadow:none; }
       .post  .seg button.on      { background:rgba(255,220,130,.18); color:#ffdc82; box-shadow:0 0 12px rgba(255,220,130,.22) inset; }
       .post  .seg button.on.zero { background:rgba(255,255,255,.08); color:rgba(255,255,255,.75); box-shadow:none; }
+      .icicle .seg button.on      { background:rgba(255,200,110,.18); color:#ffc86e; box-shadow:0 0 12px rgba(255,200,110,.22) inset; }
+      .icicle .seg button.on.zero { background:rgba(255,255,255,.08); color:rgba(255,255,255,.75); box-shadow:none; }
 
       @media(hover:hover){
         .seg button:hover:not(.on){background:rgba(255,255,255,.07);color:rgba(255,255,255,.65)}
@@ -19672,6 +19798,8 @@ window.customCards.push({
             </div>
           </div>
 
+          ${icP.entity ? icicleRow(icP) : ''}
+
         </div>
 
         ${hasGarden ? `
@@ -19716,6 +19844,8 @@ window.customCards.push({
         <!-- FRONT DOMU -->
         <div class="sect-sep"><span>Front domu</span></div>
         <div class="section-group">
+
+          ${icF.entity ? icicleRow(icF) : ''}
 
           ${this._entryLampEntity ? `
           <div class="row entry">
@@ -19777,6 +19907,15 @@ window.customCards.push({
     if (elIcon) elIcon.innerHTML = this._drawEntryLamp(false);
     const plIcon = this.shadowRoot.getElementById('pl-icon');
     if (plIcon) plIcon.innerHTML = this._drawPostLamp(false);
+    for (const ic of this._icicles) {
+      if (!ic.entity) continue;
+      const ico = this.shadowRoot.getElementById(`${ic.key}-icon`);
+      if (ico) ico.innerHTML = this._drawIcicles(false, ic.variant);
+      this.shadowRoot.querySelectorAll(`#${ic.key}-seg button`).forEach(btn => {
+        this._bindPress(btn, 'pressed');
+        btn.addEventListener('click', () => this._svcIcicle(ic, btn.dataset.val === 'on'));
+      });
+    }
 
     // bind louver seg
     this.shadowRoot.querySelectorAll('#l-seg button').forEach(btn => {
@@ -19839,6 +19978,7 @@ window.customCards.push({
     if (this._spotGEntity)     this._svcSpotG(false);
     if (this._entryLampEntity) this._svcEntryLamp(false);
     if (this._postLampEntity)  this._svcPostLamp(false);
+    for (const ic of this._icicles) if (ic.entity) this._svcIcicle(ic, false);
   }
 
   _animateTo(target) {
@@ -19899,10 +20039,12 @@ window.customCards.push({
       + (this._orbsEntity      ? 1 : 0)
       + (this._spotGEntity     ? 1 : 0)
       + (this._entryLampEntity ? 1 : 0)
-      + (this._postLampEntity  ? 1 : 0);
+      + (this._postLampEntity  ? 1 : 0)
+      + this._icicles.filter(ic => ic.entity).length;
     const active = (this._lastTilt  > 0 ? 1 : 0) + (this._lastBri > 0 ? 1 : 0)
                  + (this._lastOrbs      ? 1 : 0) + (this._lastSpotG    ? 1 : 0)
-                 + (this._lastEntryLamp ? 1 : 0) + (this._lastPostLamp ? 1 : 0);
+                 + (this._lastEntryLamp ? 1 : 0) + (this._lastPostLamp ? 1 : 0)
+                 + this._icicles.filter(ic => ic.entity && this._icicleState[ic.key]?.on).length;
     const r = this.shadowRoot;
     const badge = r.getElementById('badge');
     const dot   = r.getElementById('badge-dot');
@@ -20083,6 +20225,36 @@ window.customCards.push({
     this._updateBadge();
   }
 
+  _updateIcicle(ic, on, watts, lastChanged, rawState) {
+    const r = this.shadowRoot;
+    const prev = this._icicleState[ic.key];
+    this._icicleState[ic.key] = { on };
+    const iconbox  = r.getElementById(`${ic.key}-iconbox`);
+    const iconEl   = r.getElementById(`${ic.key}-icon`);
+    const statusEl = r.getElementById(`${ic.key}-status`);
+    // redraw glyph only on state flip — keeps the twinkle animation running smoothly
+    if (iconEl && (!prev || prev.on !== on)) iconEl.innerHTML = this._drawIcicles(on, ic.variant);
+    if (statusEl) {
+      const elapsed = on ? this._elapsedSince(lastChanged, on) : null;
+      const pw = (on && watts !== null) ? ` \u00b7 ${watts < 10 ? watts.toFixed(1) : Math.round(watts)} W` : '';
+      const base = rawState === 'unavailable' ? 'Niedost\u0119pne'
+                 : on ? 'Migocz\u0105' : 'Wy\u0142\u0105czone';
+      statusEl.textContent = base + (elapsed ? ` \u00b7 ${elapsed}` : '') + pw;
+      statusEl.style.color = on ? 'rgba(255,200,110,.78)' : '#636366';
+    }
+    if (iconbox) {
+      iconbox.style.background = on ? 'rgba(255,200,110,.10)' : 'rgba(142,142,147,.07)';
+      iconbox.style.border = `.5px solid ${on ? 'rgba(255,200,110,.22)' : 'rgba(142,142,147,.15)'}`;
+      iconbox.classList.toggle('icicle-active', on);
+    }
+    r.querySelectorAll(`#${ic.key}-seg button`).forEach(b => {
+      const match = b.dataset.val === (on ? 'on' : 'off');
+      b.classList.toggle('on',   match);
+      b.classList.toggle('zero', match && !on);
+    });
+    this._updateBadge();
+  }
+
   getCardSize() { return 2; }
 }
 
@@ -20093,7 +20265,7 @@ window.customCards.push({
   type:        'aha-pergola-card',
   name:        'Pergola Card',
   preview:     false,
-  description: 'Sterowanie pergol\u0105 i ogr\u00f3dem: lamele + spot LED + kule + reflektor ogrodowy + front domu.',
+  description: 'Sterowanie pergol\u0105 i ogr\u00f3dem: lamele + spot LED + kule + reflektor ogrodowy + front domu + sople (lampki \u015bwi\u0105teczne).',
 });
 /**
  * aha-pergola-strip-card
