@@ -10,6 +10,8 @@
  *   entity:  (required) switch.* | input_boolean.*
  *   name:    (optional) override nazwy
  *   icon:    (optional) MDI icon string (np. 'mdi:power-socket-eu') zamiast domyślnego SVG
+ *   variant: (optional) 'tree' — choinka z migoczącymi lampkami (ciepły zielono-złoty glow),
+ *            etykieta stanu „świeci”
  */
 
 const SW_STYLES = `
@@ -94,6 +96,32 @@ const SW_STYLES = `
   }
   .on .name { color: rgba(255,255,255,0.90); }
 
+  /* ── variant: tree (choinka) ── */
+  @keyframes sw-tree-pulse {
+    0%,100% { box-shadow: 0 0 0 0   rgba(255,196,92,0); }
+    50%     { box-shadow: 0 0 0 5px rgba(255,196,92,0.18); }
+  }
+  @keyframes sw-twinkle {
+    0%,100% { opacity: 1; }
+    45%     { opacity: .2; }
+    60%     { opacity: .4; }
+  }
+  @keyframes sw-star {
+    0%,100% { opacity: 1;   transform: scale(1); }
+    50%     { opacity: .75; transform: scale(.88); }
+  }
+  .tree.on {
+    background: linear-gradient(145deg,#0f2216,#16180c);
+    border-color: rgba(255,196,92,0.25);
+    animation: sw-tree-pulse 3.0s ease-in-out infinite;
+  }
+  .tree.on .glow { background: radial-gradient(ellipse at 50% 45%, rgba(255,196,92,0.13) 0%, transparent 68%); }
+  .tree.on .state-text { color: rgba(255,206,120,0.92); }
+  .tree .icon-bg { width: 52px; height: 52px; border-radius: 14px; }
+  .tree.on .icon-bg { background: rgba(120,190,110,0.14); }
+  .tw   { animation: sw-twinkle var(--d,1.8s) ease-in-out var(--dl,0s) infinite; }
+  .star { transform-box: fill-box; transform-origin: center; animation: sw-star 2.6s ease-in-out infinite; }
+
 `;
 
 /* ── Inline SVG icons ── */
@@ -119,6 +147,36 @@ const _svgOff = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" sty
   <line x1="9.5" y1="18.5" x2="14.5" y2="18.5"
         stroke="#8e8e93" stroke-width="1.4" stroke-linecap="round"/>
 </svg>`;
+
+/* ── Choinka — sylwetka 3 kondygnacji, girlanda żarówek, gwiazda ── */
+function _svgTree(on) {
+  const g1 = on ? '#2f7d45' : '#2a3340', g2 = on ? '#3a9152' : '#313b49', g3 = on ? '#46a35e' : '#384353';
+  const bulbs = [
+    [16,9.5],[13.6,12.4],[18.6,12.6],
+    [11.2,16.4],[15,17.2],[19,16.8],[21.4,15.6],
+    [8.8,21.6],[12.6,22.4],[16.4,22.8],[20.2,22.2],[23.4,21.2],
+  ];
+  const cols = ['#ffd27a','#ff8a7a','#ffd27a','#8fd3ff','#ffd27a','#ff8a7a','#ffd27a','#8fd3ff','#ffd27a','#ff8a7a','#ffd27a','#8fd3ff'];
+  const b = bulbs.map(([x,y],i) => on
+    ? `<circle class="tw" cx="${x}" cy="${y}" r="1.15" fill="${cols[i]}" style="--dl:${((i*37)%17)/10}s;--d:${(1.3+((i*13)%9)/6).toFixed(2)}s"/>`
+    : `<circle cx="${x}" cy="${y}" r="1" fill="#1d232d" stroke="rgba(255,255,255,.10)" stroke-width=".35"/>`).join('');
+  const garland = `stroke="${on ? 'rgba(255,214,140,.45)' : 'rgba(255,255,255,.08)'}" stroke-width=".55" fill="none"`;
+  const star = on
+    ? `<path class="star" d="M16 2.2 L17.1 4.6 L19.6 4.8 L17.7 6.4 L18.3 8.9 L16 7.6 L13.7 8.9 L14.3 6.4 L12.4 4.8 L14.9 4.6 Z" fill="#ffd25a" style="filter:drop-shadow(0 0 2.5px rgba(255,210,90,.95))"/>`
+    : `<path d="M16 2.2 L17.1 4.6 L19.6 4.8 L17.7 6.4 L18.3 8.9 L16 7.6 L13.7 8.9 L14.3 6.4 L12.4 4.8 L14.9 4.6 Z" fill="#3a4250"/>`;
+  return `<svg width="34" height="34" viewBox="0 0 32 32" overflow="visible" style="flex-shrink:0">
+    ${on ? '<ellipse cx="16" cy="18" rx="13" ry="12" fill="rgba(255,196,92,.12)" style="filter:blur(4px)"/>' : ''}
+    <rect x="14.4" y="25.5" width="3.2" height="4" rx=".8" fill="${on ? '#6b4a2e' : '#2a2f38'}"/>
+    <path d="M16 6.5 L21.5 13.5 H10.5 Z" fill="${g3}"/>
+    <path d="M16 10 L24 19 H8 Z" fill="${g2}"/>
+    <path d="M16 14.5 L26.5 25.5 H5.5 Z" fill="${g1}"/>
+    <path d="M12.6 12.2 Q16 13.6 19.4 12.4" ${garland}/>
+    <path d="M10.4 16.6 Q16 18.6 22 15.4" ${garland}/>
+    <path d="M8.2 21.8 Q16 24 24 21" ${garland}/>
+    <g style="filter:${on ? 'drop-shadow(0 0 1.4px rgba(255,200,110,.9))' : 'none'}">${b}</g>
+    ${star}
+  </svg>`;
+}
 
 class AhaSwitchSocketCard extends HTMLElement {
   constructor() {
@@ -181,19 +239,24 @@ class AhaSwitchSocketCard extends HTMLElement {
     if (!stateObj) return;
 
     const on   = stateObj.state === 'on';
+    const tree = this._config.variant === 'tree';
     const name = this._config.name
                || stateObj.attributes.friendly_name
                || this._config.entity;
 
-    this._card.className      = `card ${on ? 'on' : 'off'}`;
-    this._stateEl.textContent = on ? 'włączone' : 'wyłączone';
+    this._card.className      = `card ${on ? 'on' : 'off'}${tree ? ' tree' : ''}`;
+    this._stateEl.textContent = on ? (tree ? 'świeci' : 'włączone') : 'wyłączone';
     this._nameEl.textContent  = name;
 
-    if (this._config.icon) {
+    if (tree) {
+      // redraw only on state flip — keeps twinkle animation smooth
+      if (this._lastOn !== on) this._iconEl.innerHTML = _svgTree(on);
+    } else if (this._config.icon) {
       if (this._haIcon) this._haIcon.setAttribute('icon', this._config.icon);
     } else {
       this._iconEl.innerHTML = on ? _svgOn : _svgOff;
     }
+    this._lastOn = on;
   }
 
   _moreInfo() {

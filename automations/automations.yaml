@@ -798,82 +798,162 @@
           "otwarte":{{ otwarte | count }},"lista":"{% for s in otwarte %}{{
           states[s].attributes.friendly_name }}{% if not loop.last %} | {% endif %}{% endfor %}"}
   mode: single
-- alias: "Biuro wiatrak: włącz przy upale"
-  description: 'Gdy temperatura w biurze przekroczy 26°C w godzinach 7:00–22:00 i
-    TK jest w domu — włącz wiatrak.
+# ── Choinka (TYMCZASOWO na gniazdku wiatraka switch.biuro_wiatrak, salon) ─────
+# Sezon świąteczny 2026/27. Oryginalne automatyzacje wiatraka:
+# awesome-ha/automations/archive/wiatrak-biuro/ (README.md — jak przywrócić latem).
+# Rano: ruch na górze (binary_sensor.ruch_i_swiatlo_gora) → ON.
+# Dzień: brak ruchu na górze 30 min → OFF.  Wieczór (od zachodu): ON na stałe.
+# OFF: tryb nocny (tryb_noc_aktywuj), failsafe 01:00, wszyscy wyszli z domu.
 
-    '
+- id: choinka_wlacz_rano
+  alias: "Choinka: włącz rano (ruch na górze)"
+  description: >
+    Ruch na górze między 05:00 a 11:00 włącza choinkę (switch.biuro_wiatrak).
   trigger:
-  - platform: numeric_state
-    entity_id: sensor.biuro_temperature
-    above: 25
-    for:
-      minutes: 2
+    - platform: state
+      entity_id: binary_sensor.ruch_i_swiatlo_gora
+      to: 'on'
   condition:
-  - condition: time
-    after: 07:00:00
-    before: '22:00:00'
-  - condition: zone
-    entity_id: person.tk
-    zone: zone.home
+    - condition: time
+      after: '05:00:00'
+      before: '11:00:00'
+    - condition: state
+      entity_id: switch.biuro_wiatrak
+      state: 'off'
   action:
-  - action: switch.turn_on
-    target:
-      entity_id: switch.biuro_wiatrak
-  - action: logbook.log
-    data:
-      name: Wiatrak biuro
-      entity_id: switch.biuro_wiatrak
-      message: 'WŁĄCZONO | temp {{ states(''sensor.biuro_temperature'') | round(1)
-        }}°C > 25°C
-
-        '
-  - action: script.log_push
-    data:
-      wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"wiatrak_biuro",
-        "akcja":"ON","info":"temp {{ states(''sensor.biuro_temperature'') | float(0)
-        | round(1) }}°C"}
-
-        '
+    - action: switch.turn_on
+      target:
+        entity_id: switch.biuro_wiatrak
+    - action: logbook.log
+      data:
+        name: Choinka
+        entity_id: switch.biuro_wiatrak
+        message: "WŁĄCZONO | rano | ruch na górze"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"choinka",
+          "akcja":"ON","info":"rano · ruch na górze"}
   mode: single
-  id: wiatrak_biuro_wlacz_upal
-- alias: "Biuro wiatrak: wyłącz (temp OK lub 22:00)"
-  description: 'Wyłącz wiatrak gdy temperatura w biurze spadnie do 22°C lub poniżej,
-    albo gdy wybije 22:00.
 
-    '
+- id: choinka_wylacz_dzien
+  alias: "Choinka: wyłącz w dzień (brak ruchu na górze 30 min)"
+  description: >
+    Od 05:00 do zachodu słońca: gdy na górze nie ma ruchu przez 30 minut,
+    wyłącza choinkę. Po zachodzie nie działa — wieczorem choinka świeci stale.
   trigger:
-  - platform: numeric_state
-    entity_id: sensor.biuro_temperature
-    below: 22.1
-  - platform: time
-    at: '22:00:00'
+    - platform: state
+      entity_id: binary_sensor.ruch_i_swiatlo_gora
+      to: 'off'
+      for:
+        minutes: 30
   condition:
-  - condition: state
-    entity_id: switch.biuro_wiatrak
-    state: 'on'
+    - condition: time
+      after: '05:00:00'
+    - condition: sun
+      before: sunset
+    - condition: state
+      entity_id: switch.biuro_wiatrak
+      state: 'on'
   action:
-  - action: switch.turn_off
-    target:
-      entity_id: switch.biuro_wiatrak
-  - action: logbook.log
-    data:
-      name: Wiatrak biuro
-      entity_id: switch.biuro_wiatrak
-      message: 'WYŁĄCZONO | {% if trigger.platform == ''time'' %}22:00{% else %}temp
-        {{ states(''sensor.biuro_temperature'') | round(1) }}°C ≤ 22°C{% endif %}
-
-        '
-  - action: script.log_push
-    data:
-      wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"wiatrak_biuro",
-        "akcja":"OFF","info":"{% if trigger.platform == ''time'' %}22:00{% else %}temp
-        {{ states(''sensor.biuro_temperature'') | float(0) | round(1) }}°C{% endif
-        %}"}
-
-        '
+    - action: switch.turn_off
+      target:
+        entity_id: switch.biuro_wiatrak
+    - action: logbook.log
+      data:
+        name: Choinka
+        entity_id: switch.biuro_wiatrak
+        message: "WYŁĄCZONO | dzień | brak ruchu na górze 30 min"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"choinka",
+          "akcja":"OFF","info":"dzień · brak ruchu na górze 30 min"}
   mode: single
-  id: wiatrak_biuro_wylacz
+
+- id: choinka_wlacz_wieczor
+  alias: "Choinka: włącz wieczorem (zachód / powrót po zmroku)"
+  description: >
+    O zachodzie słońca włącza choinkę na stałe (jeśli ktoś jest w domu).
+    Gdy ktoś wraca po zmroku (do 23:30) — też włącza. Pomija przy trybie nocnym.
+  trigger:
+    - platform: sun
+      event: sunset
+      id: zachod
+    - platform: state
+      entity_id:
+        - person.tk
+        - person.mk
+      to: home
+      id: powrot
+  condition:
+    - condition: or
+      conditions:
+        - condition: trigger
+          id: zachod
+        - condition: sun
+          after: sunset
+    - condition: time
+      before: '23:30:00'
+    - condition: state
+      entity_id: input_boolean.tryb_noc
+      state: 'off'
+    - condition: state
+      entity_id: switch.biuro_wiatrak
+      state: 'off'
+    - condition: template
+      value_template: "{{ states('zone.home') | int(0) > 0 }}"
+  action:
+    - action: switch.turn_on
+      target:
+        entity_id: switch.biuro_wiatrak
+    - action: logbook.log
+      data:
+        name: Choinka
+        entity_id: switch.biuro_wiatrak
+        message: "WŁĄCZONO | wieczór | {{ 'zachód słońca' if trigger.id == 'zachod' else 'powrót po zmroku' }}"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"choinka",
+          "akcja":"ON","info":"wieczór · {{ 'zachód słońca' if trigger.id == 'zachod' else 'powrót po zmroku' }}"}
+  mode: single
+
+- id: choinka_wylacz_failsafe
+  alias: "Choinka: wyłącz failsafe (01:00 / pusty dom)"
+  description: >
+    Cykl bezpieczeństwa: wyłącza choinkę o 01:00, jeśli tryb nocny nie
+    zadziałał, oraz gdy wszyscy wyjdą z domu (10 min).
+  trigger:
+    - platform: time
+      at: '01:00:00'
+      id: noc
+    - platform: numeric_state
+      entity_id: zone.home
+      below: 1
+      for:
+        minutes: 10
+      id: pusto
+  condition:
+    - condition: state
+      entity_id: switch.biuro_wiatrak
+      state: 'on'
+  action:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.biuro_wiatrak
+    - action: logbook.log
+      data:
+        name: Choinka
+        entity_id: switch.biuro_wiatrak
+        message: "WYŁĄCZONO | failsafe | {{ '01:00' if trigger.id == 'noc' else 'nikogo w domu 10 min' }}"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"choinka",
+          "akcja":"OFF","info":"⚠️ failsafe · {{ '01:00' if trigger.id == 'noc' else 'nikogo w domu' }}"}
+  mode: single
+
 - alias: "AC dzieci: włącz chłodzenie przy upale"
   description: 'Gdy temperatura w pokoju dzieci przekroczy 26°C w godzinach 10:00–18:30
     i ktoś z rodziców jest w domu — włącz klimatyzację na cooling 21°C (max fan) i
@@ -1873,7 +1953,7 @@
   alias: "Tryb nocny: aktywuj"
   description: >
     Po włączeniu input_boolean.tryb_noc: sprawdza otwarte kontaktrony,
-    zamyka rolety 1–5,8–13, zamyka lamele pergoli, wyłącza biuro i wiatrak,
+    zamyka rolety 1–5,8–13, zamyka lamele pergoli, wyłącza biuro i choinkę (gniazdko wiatraka),
     wyłącza sople (switch.wtyczka1 przed domem, switch.wtyczka2 pergola).
     Wysyła podsumowanie "Dobranoc".
 
@@ -1885,7 +1965,7 @@
   action:
     - variables:
         biuro_wlaczone: "{{ is_state('switch.biuro', 'on') }}"
-        wiatrak_wlaczony: "{{ is_state('switch.biuro_wiatrak', 'on') }}"
+        choinka_wlaczona: "{{ is_state('switch.biuro_wiatrak', 'on') }}"
         pergola_otwarta: "{{ is_state('cover.teleco_leds2', 'open') }}"
         garden_ambient_wlaczone: "{{ is_state('input_boolean.garden_ambient', 'on') }}"
         domek_wlaczony: "{{ is_state('switch.domek_ogrodowy_socket_1', 'on') }}"
@@ -1967,7 +2047,7 @@
 
     - if:
         - condition: template
-          value_template: "{{ wiatrak_wlaczony }}"
+          value_template: "{{ choinka_wlaczona }}"
       then:
         - action: switch.turn_off
           target:
@@ -2006,7 +2086,7 @@
         message: >
           AKTYWOWANO | rolety zamknięte | pergola auto OFF |
           {% if biuro_wlaczone %}biuro wyłączone | {% endif %}
-          {% if wiatrak_wlaczony %}wiatrak wyłączony | {% endif %}
+          {% if choinka_wlaczona %}choinka wyłączona | {% endif %}
           {% if pergola_otwarta %}pergola zamknięta | {% endif %}
           {% if garden_ambient_wlaczone %}garden ambient wyłączony | {% endif %}
           {% if domek_wlaczony %}domek ogrodowy wyłączony | {% endif %}
@@ -2031,7 +2111,7 @@
           ⚠️ Otwarte czujniki ({{ otwarte_ile }}): {{ otwarte_lista }}.
           {% endif %}
           {% if biuro_wlaczone %}🔌 Biuro wyłączone. {% endif %}
-          {% if wiatrak_wlaczony %}💨 Wiatrak wyłączony. {% endif %}
+          {% if choinka_wlaczona %}🎄 Choinka wyłączona. {% endif %}
           {% if domek_wlaczony %}🏡 Domek ogrodowy wyłączony. {% endif %}
           {% if sople_wlaczone %}✨ Sople wyłączone. {% endif %}
 
@@ -2046,7 +2126,7 @@
           ⚠️ Otwarte czujniki ({{ otwarte_ile }}): {{ otwarte_lista }}.
           {% endif %}
           {% if biuro_wlaczone %}🔌 Biuro wyłączone. {% endif %}
-          {% if wiatrak_wlaczony %}💨 Wiatrak wyłączony. {% endif %}
+          {% if choinka_wlaczona %}🎄 Choinka wyłączona. {% endif %}
           {% if domek_wlaczony %}🏡 Domek ogrodowy wyłączony. {% endif %}
           {% if sople_wlaczone %}✨ Sople wyłączone. {% endif %}
 

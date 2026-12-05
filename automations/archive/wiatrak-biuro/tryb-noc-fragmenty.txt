@@ -1,0 +1,11 @@
+# Fragmenty automatyzacji tryb_noc_aktywuj dotyczące wiatraka (stan sprzed 2026-12-05).
+# Numery = linia wewnątrz bloku tryb_noc_aktywuj. Na czas choinki zmienione na choinka_wlaczona / 🎄.
+
+   5:     zamyka rolety 1–5,8–13, zamyka lamele pergoli, wyłącza biuro i wiatrak,
+  17:         wiatrak_wlaczony: "{{ is_state('switch.biuro_wiatrak', 'on') }}"
+  99:           value_template: "{{ wiatrak_wlaczony }}"
+ 100:       then:
+ 103:             entity_id: switch.biuro_wiatrak
+ 138:           {% if wiatrak_wlaczony %}wiatrak wyłączony | {% endif %}
+ 163:           {% if wiatrak_wlaczony %}💨 Wiatrak wyłączony. {% endif %}
+ 178:           {% if wiatrak_wlaczony %}💨 Wiatrak wyłączony. {% endif %}

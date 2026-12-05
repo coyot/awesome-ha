@@ -1,0 +1,28 @@
+{
+  "dashboard_dom": {
+    "path": "views[Piętro].sections[Sypialnia i łazienka].cards[grid].cards[8] — po switch.biuro",
+    "card": {
+      "type": "custom:aha-switch-socket-card",
+      "entity": "switch.biuro_wiatrak"
+    }
+  },
+  "dashboard_energia": [
+    {
+      "card": "custom:aha-energy-sankey-card",
+      "entity": "sensor.biuro_wiatrak_power",
+      "name": "Wiatrak",
+      "color": "#EF9F27"
+    },
+    {
+      "card": "custom:aha-power-overview-card",
+      "entity": "sensor.biuro_wiatrak_power",
+      "name": "Biuro wiatrak"
+    },
+    {
+      "card": "custom:aha-energy-history-card",
+      "entity": "sensor.biuro_wiatrak_summation_delivered",
+      "name": "Wiatrak",
+      "color": "#EF9F27"
+    }
+  ]
+}

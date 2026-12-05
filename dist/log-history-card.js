@@ -3,7 +3,7 @@
  * Log History Card — Timeline · Ikony · Avatary · Paginacja
  *
  * Czyta wpisy JSON z input_text.log_h1 … input_text.log_hN
- * Obsługiwane typy: porecz | szambo | wjazd | kontaktrony_22 | kontaktrony_deszcz | kwiaty | wiatrak_biuro | biuro_prad | nawodnienie_ogrod2 | garden_ambient | lampka_wejscie | sople
+ * Obsługiwane typy: porecz | szambo | wjazd | kontaktrony_22 | kontaktrony_deszcz | kwiaty | wiatrak_biuro | biuro_prad | nawodnienie_ogrod2 | garden_ambient | lampka_wejscie | sople | choinka
  *
  * Config:
  *   slots:     (optional) liczba slotów do odczytu, default: 50
@@ -332,6 +332,19 @@ function iconSvg(e) {
     `);
   }
 
+  if (e.typ === 'choinka') {
+    const on  = e.akcja === 'ON';
+    const col = on ? 'rgba(120,200,120,0.92)' : 'rgba(150,150,155,0.55)';
+    const lamp = on ? 'rgba(255,210,122,0.95)' : 'rgba(150,150,155,0.45)';
+    return s(col, c => `
+      <path d="M12 3 L16.5 9 H7.5 Z M12 6.5 L18 13.5 H6 Z M12 10 L20 18.5 H4 Z"
+        fill="${c.replace(/[\d.]+\)$/, '0.25)')}" stroke="${c}" stroke-width="1.3" stroke-linejoin="round"/>
+      <rect x="10.8" y="18.5" width="2.4" height="3" rx=".6" fill="${c}"/>
+      ${[[12,7.5],[9.5,11.5],[14.5,12],[8,16.5],[12,15.5],[16,16.5]].map(([x,y]) =>
+        `<circle cx="${x}" cy="${y}" r="1.05" fill="${lamp}"/>`).join('')}
+    `);
+  }
+
   if (e.typ === 'sople') {
     const on  = e.akcja === 'ON';
     const col = on ? 'rgba(255,200,110,0.92)' : 'rgba(150,150,155,0.55)';
@@ -418,6 +431,10 @@ function nodeStyle(e) {
   if (e.typ === 'tryb_noc')
     return e.akcja === 'ON'
       ? { bg: 'rgba(94,92,230,0.14)',  outline: 'rgba(94,92,230,0.28)' }
+      : { bg: 'rgba(99,99,102,0.14)',  outline: 'rgba(99,99,102,0.20)' };
+  if (e.typ === 'choinka')
+    return e.akcja === 'ON'
+      ? { bg: 'rgba(120,200,120,0.13)', outline: 'rgba(120,200,120,0.25)' }
       : { bg: 'rgba(99,99,102,0.14)',  outline: 'rgba(99,99,102,0.20)' };
   if (e.typ === 'sople')
     return e.akcja === 'ON'
@@ -589,6 +606,15 @@ function titleAndDetail(e, PEOPLE) {
       titleColor:   on ? 'rgba(94,92,230,0.90)' : 'rgba(150,150,155,0.60)',
       titleText:    on ? 'Tryb nocny — aktywowany' : 'Tryb nocny — wyłączony',
       detail:       details.join(' · ') || (e.info ?? ''),
+      avatarPeople: null,
+    };
+  }
+  if (e.typ === 'choinka') {
+    const on = e.akcja === 'ON';
+    return {
+      titleColor:   on ? 'rgba(120,200,120,0.92)' : 'rgba(150,150,155,0.60)',
+      titleText:    on ? 'Choinka — włączono' : 'Choinka — wyłączono',
+      detail:       e.info ?? '',
       avatarPeople: null,
     };
   }
