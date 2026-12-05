@@ -22171,6 +22171,9 @@ window.customCards.push({
  * Config:
  *   title:   (optional) tytuł karty
  *   days:    (optional) liczba dni wstecz, default 7
+ *   price_entity: (optional) encja z ceną zł/kWh (np. input_number.cena_pradu)
+ *   price:   (optional) stała cena zł/kWh, fallback gdy brak price_entity
+ *            → koszt okresu, prognoza miesięczna, koszt per urządzenie w legendzie
  *   entities: (required) lista sensorów kWh:
  *     entity:  sensor.* (state_class: total lub total_increasing)
  *     name:    etykieta
@@ -22194,6 +22197,9 @@ const EHIST_COLORS   = ['#85B7EB','#97C459','#EF9F27','#A86AC2','#FF6B6B','#4EC9
 
 const EHIST_CSS = `
   :host { display: block; width: 100%; }
+
+  .cost { color: #F2C14E; font-weight: 600; }
+  .legend-cost { color: rgba(255,255,255,0.38); font-variant-numeric: tabular-nums; }
 
   .card {
     background: linear-gradient(150deg, #0b1120 0%, #0d1828 100%);
@@ -22287,6 +22293,9 @@ class AhaEnergyHistoryCard extends HTMLElement {
     this._hass = h;
     if (!this._built) { this._build(); this._built = true; }
     // refetch co 15 minut; po błędzie ponów po 60 s
+    // zmiana ceny → przelicz bez ponownego pobierania
+    const price = this._price();
+    if (this._stats && price !== this._lastPrice) { this._lastPrice = price; this._render(); }
     const now = Date.now();
     const every = this._fetchError ? 60 * 1000 : 15 * 60 * 1000;
     if (!this._fetching && now - this._lastFetch > every) {
@@ -22414,6 +22423,16 @@ class AhaEnergyHistoryCard extends HTMLElement {
     const periodTotal = dayArr.reduce((s, d) => s + d.values.reduce((ss, v) => ss + v.kWh, 0), 0);
     const todayTotal  = (dayArr.find(d => d.isToday)?.values || []).reduce((s, v) => s + v.kWh, 0);
 
+    /* koszt */
+    const price = this._price();
+    this._lastPrice = price;
+    entities.forEach(ent => {
+      ent.kWh = dayArr.reduce((s, d) => s + (d.values.find(v => v.entity === ent.entity)?.kWh || 0), 0);
+    });
+    const daysWithData = dayArr.filter(d => !d.isToday).length || 1;
+    const pastTotal = periodTotal - todayTotal;
+    const monthly = price != null ? (pastTotal / daysWithData) * 30 * price : null;
+
     /* update header */
     this._titleEl.textContent = title;
     this._totalEl.textContent = this._fmtKwh(periodTotal);
@@ -22421,14 +22440,15 @@ class AhaEnergyHistoryCard extends HTMLElement {
     /* render SVG + legend */
     this._bodyEl.outerHTML; // replaced below
     const svg    = this._buildSVG(dayArr, entities);
-    const legend = this._buildLegend(entities, todayTotal);
+    const legend = this._buildLegend(entities, todayTotal, price);
 
     this._card.innerHTML = `
       <div class="hdr">
         <div class="hdr-title">${title}</div>
         <div class="hdr-right">
           <div class="hdr-total">${this._fmtKwh(periodTotal)}</div>
-          <div class="hdr-lbl">suma ${days} dni</div>
+          <div class="hdr-lbl">suma ${days} dni${price != null ? ` · <span class="cost">≈ ${this._fmtZl(periodTotal * price)}</span>` : ''}</div>
+          ${monthly != null ? `<div class="hdr-lbl">~${this._fmtZl(monthly, true)} / mies.</div>` : ''}
         </div>
       </div>
       ${this._fetchError ? `<div class="loading">Nie udało się pobrać historii — ponawiam…</div>` : ''}
@@ -22542,18 +22562,19 @@ class AhaEnergyHistoryCard extends HTMLElement {
   }
 
   /* ── Legend ── */
-  _buildLegend(entities, todayTotal) {
+  _buildLegend(entities, todayTotal, price) {
     const dots = entities.map(e =>
       `<div class="legend-item">
         <div class="legend-dot" style="background:${e.color}"></div>
-        <div class="legend-name">${e.name}</div>
+        <div class="legend-name">${e.name}${price != null && e.kWh * price >= 0.01
+          ? ` <span class="legend-cost">${this._fmtZl(e.kWh * price)}</span>` : ''}</div>
       </div>`
     ).join('');
 
     const todayStr = todayTotal > 0
       ? `<div class="legend-item" style="margin-left:auto">
            <div class="legend-name" style="color:rgba(255,255,255,0.55)">
-             dziś: <strong style="color:#fff">${this._fmtKwh(todayTotal)}</strong>
+             dziś: <strong style="color:#fff">${this._fmtKwh(todayTotal)}</strong>${price != null ? ` · ${this._fmtZl(todayTotal * price)}` : ''}
            </div>
          </div>`
       : '';
@@ -22562,6 +22583,18 @@ class AhaEnergyHistoryCard extends HTMLElement {
   }
 
   /* ── Helpers ── */
+  _price() {
+    const pe = this._cfg?.price_entity;
+    const v = pe ? parseFloat(this._hass?.states[pe]?.state) : NaN;
+    if (Number.isFinite(v) && v > 0) return v;
+    const c = parseFloat(this._cfg?.price);
+    return Number.isFinite(c) && c > 0 ? c : null;
+  }
+
+  _fmtZl(v, round = false) {
+    return (round ? Math.round(v).toString() : v.toFixed(2).replace('.', ',')) + ' zł';
+  }
+
   _fmtKwh(v, compact = false) {
     if (v < 0.01)  return compact ? '0' : '0 kWh';
     if (v < 1)     return compact ? (v * 1000).toFixed(0) + 'Wh' : (v * 1000).toFixed(0) + ' Wh';
