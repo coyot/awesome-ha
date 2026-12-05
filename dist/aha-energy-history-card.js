@@ -112,6 +112,7 @@ class AhaEnergyHistoryCard extends HTMLElement {
     this._stats    = null;
     this._lastFetch = 0;
     this._fetching  = false;
+    this._fetchError = null;
   }
 
   setConfig(cfg) {
@@ -122,9 +123,10 @@ class AhaEnergyHistoryCard extends HTMLElement {
   set hass(h) {
     this._hass = h;
     if (!this._built) { this._build(); this._built = true; }
-    // refetch co 30 minut
+    // refetch co 15 minut; po błędzie ponów po 60 s
     const now = Date.now();
-    if (!this._fetching && now - this._lastFetch > 30 * 60 * 1000) {
+    const every = this._fetchError ? 60 * 1000 : 15 * 60 * 1000;
+    if (!this._fetching && now - this._lastFetch > every) {
       this._fetchStats();
     }
   }
@@ -163,7 +165,7 @@ class AhaEnergyHistoryCard extends HTMLElement {
     const days   = this._cfg.days || 7;
     const end    = new Date();
     const start  = new Date(end);
-    start.setDate(start.getDate() - days);
+    start.setDate(start.getDate() - (days - 1));
     start.setHours(0, 0, 0, 0);
 
     const ids = this._cfg.entities.map(e => typeof e === 'string' ? e : e.entity);
@@ -174,14 +176,18 @@ class AhaEnergyHistoryCard extends HTMLElement {
         start_time:    start.toISOString(),
         end_time:      end.toISOString(),
         statistic_ids: ids,
-        period:        'day',
+        // 'hour', nie 'day': statystyka dzienna dla bieżącego, niedomkniętego
+        // dnia wraca jako 0 — sumujemy godziny po lokalnym dniu sami
+        period:        'hour',
         units:         { energy: 'kWh' },
         types:         ['change'],
       });
-      this._stats = result;
+      this._stats = result || {};
+      this._fetchError = null;
     } catch (err) {
       console.error('aha-energy-history-card: stats API error', err);
-      this._stats = {};
+      this._fetchError = err?.message || err?.code || String(err);
+      if (!this._stats) this._stats = {};
     }
 
     this._fetching = false;
@@ -229,11 +235,14 @@ class AhaEnergyHistoryCard extends HTMLElement {
       ? new Date(s > 1e11 ? s : s * 1000)
       : new Date(s);
     entities.forEach(ent => {
-      const rows = this._stats[ent.entity] || [];
+      const perDay = {};
+      (this._stats[ent.entity] || []).forEach(r => {
+        if (r.start == null || r.change == null || !(r.change > 0)) return;
+        const k = dayKey(toDate(r.start));
+        perDay[k] = (perDay[k] || 0) + r.change;
+      });
       dayArr.forEach(day => {
-        const key = dayKey(day.date);
-        const row = rows.find(r => r.start != null && dayKey(toDate(r.start)) === key);
-        const kWh = (row?.change != null && row.change > 0) ? row.change : 0;
+        const kWh = perDay[dayKey(day.date)] || 0;
         day.values.push({ entity: ent.entity, name: ent.name, color: ent.color, kWh });
       });
     });
@@ -259,6 +268,7 @@ class AhaEnergyHistoryCard extends HTMLElement {
           <div class="hdr-lbl">suma ${days} dni</div>
         </div>
       </div>
+      ${this._fetchError ? `<div class="loading">Nie udało się pobrać historii — ponawiam…</div>` : ''}
       ${svg}
       ${legend}
     `;
