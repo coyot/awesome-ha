@@ -2533,6 +2533,129 @@
           "akcja":"ON","info":"zachód słońca · przed domem + pergola"}
   mode: single
 
+- id: sople_pergola_rano_rolety
+  alias: "Sople: pergola rano — otwarcie rolet po ciemku"
+  description: >
+    Rano (04:00–12:00), gdy słońce jest jeszcze pod horyzontem, otwarcie
+    którejkolwiek rolety w salonie włącza sople w pergoli (switch.wtyczka2).
+    Gasi je automatyzacja sople_rano_wylacz_wschod o wschodzie słońca.
+  trigger:
+    - platform: state
+      entity_id:
+        - input_boolean.roleta_0001
+        - input_boolean.roleta_0002
+        - input_boolean.roleta_0003
+        - input_boolean.roleta_0004
+        - input_boolean.roleta_0005
+      from: 'off'
+      to: 'on'
+  condition:
+    - condition: state
+      entity_id: sun.sun
+      state: below_horizon
+    - condition: time
+      after: '04:00:00'
+      before: '12:00:00'
+    - condition: state
+      entity_id: switch.wtyczka2
+      state: 'off'
+  action:
+    - action: switch.turn_on
+      target:
+        entity_id: switch.wtyczka2
+    - action: logbook.log
+      data:
+        name: Sople
+        entity_id: switch.wtyczka2
+        message: "WŁĄCZONO | rano, otwarcie rolet po ciemku | pergola do wschodu słońca"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"sople",
+          "akcja":"ON","info":"rano · rolety · pergola do wschodu"}
+  mode: single
+
+- id: sople_podjazd_rano_drzwi
+  alias: "Sople: podjazd rano — garaż lub drzwi po ciemku (pn–pt)"
+  description: >
+    W dni robocze rano (04:00–12:00), gdy słońce jest jeszcze pod horyzontem,
+    otwarcie garażu lub drzwi wejściowych włącza sople przed domem
+    (switch.wtyczka1, płot przy podjeździe). Gasi je sople_rano_wylacz_wschod.
+  trigger:
+    - platform: state
+      entity_id:
+        - binary_sensor.garaz
+        - binary_sensor.kontraktron_drzwi
+      from: 'off'
+      to: 'on'
+  condition:
+    - condition: time
+      after: '04:00:00'
+      before: '12:00:00'
+      weekday: [mon, tue, wed, thu, fri]
+    - condition: state
+      entity_id: sun.sun
+      state: below_horizon
+    - condition: state
+      entity_id: switch.wtyczka1
+      state: 'off'
+  action:
+    - variables:
+        skad: "{{ 'garaż' if trigger.entity_id == 'binary_sensor.garaz' else 'drzwi wejściowe' }}"
+    - action: switch.turn_on
+      target:
+        entity_id: switch.wtyczka1
+    - action: logbook.log
+      data:
+        name: Sople
+        entity_id: switch.wtyczka1
+        message: "WŁĄCZONO | rano, {{ skad }} po ciemku | podjazd do wschodu słońca"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"sople",
+          "akcja":"ON","info":"rano · {{ skad }} · podjazd do wschodu"}
+  mode: single
+
+- id: sople_rano_wylacz_wschod
+  alias: "Sople: wyłącz o wschodzie słońca"
+  description: >
+    Gasi sople włączone rano (pergola po otwarciu rolet, podjazd po otwarciu
+    garażu/drzwi). Wieczorne sople o tej porze są już zgaszone (tryb nocny / 01:00).
+  trigger:
+    - platform: sun
+      event: sunrise
+  condition:
+    - condition: or
+      conditions:
+        - condition: state
+          entity_id: switch.wtyczka1
+          state: 'on'
+        - condition: state
+          entity_id: switch.wtyczka2
+          state: 'on'
+  action:
+    - variables:
+        lista: >
+          {{ [is_state('switch.wtyczka1','on') and 'przed domem' or '',
+              is_state('switch.wtyczka2','on') and 'pergola' or ''] | select | join(' + ') }}
+    - action: switch.turn_off
+      target:
+        entity_id:
+          - switch.wtyczka1
+          - switch.wtyczka2
+    - action: logbook.log
+      data:
+        name: Sople
+        entity_id: switch.wtyczka1
+        message: "WYŁĄCZONO | wschód słońca | {{ lista }}"
+    - action: script.log_push
+      data:
+        wpis: >
+          {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"sople",
+          "akcja":"OFF","info":"wschód słońca · {{ lista }}"}
+  mode: single
+
 - id: sople_wylacz_failsafe
   alias: "Sople: wyłącz failsafe (01:00)"
   description: >
