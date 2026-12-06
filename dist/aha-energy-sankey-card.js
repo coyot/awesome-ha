@@ -9,6 +9,9 @@
  *   title:       (optional) tytuł karty, default "Przepływ energii"
  *   source_name: (optional) nazwa węzła źródłowego, default "Sieć"
  *   max_watts:   (optional) ref. max W — wyznacza progi pulsu (high/crit)
+ *   price_entity:(optional) encja z ceną zł/kWh (np. input_number.cena_pradu)
+ *   price:       (optional) stała cena zł/kWh — fallback
+ *                → w nagłówku bieżący koszt „zł/h” i przeliczenie na dobę
  *   entities:    (required) lista:
  *     entity:    sensor.* (moc w W lub kW)
  *     name:      etykieta
@@ -94,6 +97,9 @@ const SAN_CSS = `
     color: rgba(255,255,255,0.48);
     margin-top: 2px;
   }
+  .hdr-cost { font-size: 11px; margin-top: 4px; color: rgba(255,255,255,0.48); }
+  .hdr-cost b { color: #F2C14E; font-weight: 600; }
+  .hdr-cost:empty { display: none; }
 
   svg {
     display: block;
@@ -136,6 +142,7 @@ class AhaEnergySankeyCard extends HTMLElement {
         <div class="hdr-right">
           <div class="hdr-total">—</div>
           <div class="hdr-lbl">łączny pobór</div>
+          <div class="hdr-cost"></div>
         </div>
       </div>
       <svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
@@ -144,6 +151,7 @@ class AhaEnergySankeyCard extends HTMLElement {
 
     this._titleEl = this._card.querySelector('.hdr-title');
     this._totalEl = this._card.querySelector('.hdr-total');
+    this._costEl  = this._card.querySelector('.hdr-cost');
     this._svg     = this._card.querySelector('svg');
 
     /* click → more-info */
@@ -181,6 +189,12 @@ class AhaEnergySankeyCard extends HTMLElement {
     /* header */
     this._titleEl.textContent = cfg.title || 'Przepływ energii';
     this._totalEl.textContent = this._fmt(totalW);
+    const price = this._price();
+    const perH  = price != null ? totalW / 1000 * price : null;
+    const costHtml = perH != null
+      ? `≈ <b>${this._fmtZlH(perH)}</b> · ~${this._fmtZl(perH * 24)} / dobę`
+      : '';
+    if (this._costEl.innerHTML !== costHtml) this._costEl.innerHTML = costHtml;
 
     /* card level */
     const maxW = cfg.max_watts || 0;
@@ -188,6 +202,24 @@ class AhaEnergySankeyCard extends HTMLElement {
     this._card.className = 'card ' + (lvl > 0.8 ? 's-crit' : lvl > 0.5 ? 's-high' : 's-low');
 
     this._renderSVG(rows, totalW, cfg.source_name || 'Sieć');
+  }
+
+  _price() {
+    const pe = this._cfg?.price_entity;
+    const v = pe ? parseFloat(this._hass?.states[pe]?.state) : NaN;
+    if (Number.isFinite(v) && v > 0) return v;
+    const c = parseFloat(this._cfg?.price);
+    return Number.isFinite(c) && c > 0 ? c : null;
+  }
+
+  /* < 1 zł/h → grosze, żeby małe pobory nie wyglądały jak „0,00 zł” */
+  _fmtZlH(v) {
+    if (v < 1) return (v * 100).toFixed(v < 0.1 ? 1 : 0).replace('.', ',') + ' gr/h';
+    return v.toFixed(2).replace('.', ',') + ' zł/h';
+  }
+
+  _fmtZl(v) {
+    return v.toFixed(2).replace('.', ',') + ' zł';
   }
 
   _fmt(w) {

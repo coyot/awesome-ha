@@ -276,7 +276,7 @@ class AhaEnergyHistoryCard extends HTMLElement {
 
     /* render SVG + legend */
     this._bodyEl.outerHTML; // replaced below
-    const svg    = this._buildSVG(dayArr, entities);
+    const svg    = this._buildSVG(dayArr, entities, price);
     const legend = this._buildLegend(entities, todayTotal, price);
 
     this._card.innerHTML = `
@@ -295,11 +295,11 @@ class AhaEnergyHistoryCard extends HTMLElement {
   }
 
   /* ── SVG bar chart ── */
-  _buildSVG(dayArr, entities) {
+  _buildSVG(dayArr, entities, price) {
     const N    = dayArr.length;
     const VW   = 400;
     const CH   = 130;     /* chart height */
-    const CY   = 22;      /* chart top y (room for value labels) */
+    const CY   = price != null ? 32 : 22;  /* chart top y (room for kWh + zł labels) */
     const LX   = 32;      /* left margin for Y axis */
     const CW   = VW - LX - 6;
     const VH   = CY + CH + 28; /* total SVG height */
@@ -367,6 +367,15 @@ class AhaEnergyHistoryCard extends HTMLElement {
                 font-family="-apple-system,system-ui,sans-serif"
                 font-weight="${day.isToday ? '600' : '400'}">${this._fmtKwh(total, true)}</text>
         `;
+        if (price != null && total * price >= 0.01) {
+          valueLabels += `
+          <text x="${bx + barW / 2}" y="${labelY - 10}"
+                text-anchor="middle" font-size="8"
+                fill="${day.isToday ? '#F2C14E' : 'rgba(242,193,78,0.6)'}"
+                font-family="-apple-system,system-ui,sans-serif"
+                font-weight="${day.isToday ? '600' : '400'}">${this._fmtZlBar(total * price)}</text>
+          `;
+        }
       }
 
       /* X day label */
@@ -426,6 +435,10 @@ class AhaEnergyHistoryCard extends HTMLElement {
     if (Number.isFinite(v) && v > 0) return v;
     const c = parseFloat(this._cfg?.price);
     return Number.isFinite(c) && c > 0 ? c : null;
+  }
+
+  _fmtZlBar(v) {
+    return v.toFixed(v < 10 ? 2 : 1).replace('.', ',') + ' zł';
   }
 
   _fmtZl(v, round = false) {
