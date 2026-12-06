@@ -679,6 +679,8 @@ class SzamboPredictCard extends HTMLElement {
 }
 
 customElements.define('aha-szambo-predict-card', SzamboPredictCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('szambo-predict-card')) customElements.define('szambo-predict-card', class extends SzamboPredictCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({

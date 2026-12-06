@@ -294,6 +294,8 @@ class SzamboFinanceCard extends HTMLElement {
 }
 
 customElements.define('aha-szambo-finance-card', SzamboFinanceCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('szambo-finance-card')) customElements.define('szambo-finance-card', class extends SzamboFinanceCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({

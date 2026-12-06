@@ -799,6 +799,8 @@ class ActionAppleCard extends HTMLElement {
 }
 
 customElements.define('aha-action-apple-card', ActionAppleCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('action-apple-card')) customElements.define('action-apple-card', class extends ActionAppleCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({

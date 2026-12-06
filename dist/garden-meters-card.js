@@ -374,6 +374,8 @@ class GardenMetersCard extends HTMLElement {
 }
 
 customElements.define('aha-garden-meters-card', GardenMetersCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('garden-meters-card')) customElements.define('garden-meters-card', class extends GardenMetersCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({

@@ -891,6 +891,8 @@ class ActionAppleCard extends HTMLElement {
 }
 
 customElements.define('aha-action-apple-card', ActionAppleCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('action-apple-card')) customElements.define('action-apple-card', class extends ActionAppleCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({
@@ -1744,6 +1746,8 @@ class GardenMetersCard extends HTMLElement {
 }
 
 customElements.define('aha-garden-meters-card', GardenMetersCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('garden-meters-card')) customElements.define('garden-meters-card', class extends GardenMetersCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({
@@ -3263,6 +3267,8 @@ class SzamboAppleCard extends HTMLElement {
 }
 
 customElements.define('aha-szambo-apple-card', SzamboAppleCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('szambo-apple-card')) customElements.define('szambo-apple-card', class extends SzamboAppleCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({
@@ -3951,6 +3957,8 @@ class SzamboPredictCard extends HTMLElement {
 }
 
 customElements.define('aha-szambo-predict-card', SzamboPredictCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('szambo-predict-card')) customElements.define('szambo-predict-card', class extends SzamboPredictCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({
@@ -4254,6 +4262,8 @@ class SzamboFinanceCard extends HTMLElement {
 }
 
 customElements.define('aha-szambo-finance-card', SzamboFinanceCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('szambo-finance-card')) customElements.define('szambo-finance-card', class extends SzamboFinanceCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({

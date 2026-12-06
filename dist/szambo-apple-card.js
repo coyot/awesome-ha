@@ -1509,6 +1509,8 @@ class SzamboAppleCard extends HTMLElement {
 }
 
 customElements.define('aha-szambo-apple-card', SzamboAppleCard);
+// legacy alias (dashboardy z czasów osobnych plików w /www)
+if (!customElements.get('szambo-apple-card')) customElements.define('szambo-apple-card', class extends SzamboAppleCard {});
 
 window.customCards = window.customCards || [];
 window.customCards.push({
