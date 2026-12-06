@@ -32,6 +32,8 @@ class GardenMetersCard extends HTMLElement {
     this._dirty2   = false;
     this._saving1  = false;
     this._saving2  = false;
+    this._check    = { 1: null, 2: null };   // wynik walidacji odczytu
+    this._armed    = { 1: false, 2: false }; // ostrzeżenie potwierdzone 2. kliknięciem
   }
 
   setConfig(config) {
@@ -146,6 +148,7 @@ class GardenMetersCard extends HTMLElement {
               }
             </button>
           </div>
+          <div class="hint" id="hint${idx}">poprzednio: ${this._fmtM3(idx === 1 ? v1 : v2)} m³</div>
         </div>`;
     };
 
@@ -237,6 +240,17 @@ class GardenMetersCard extends HTMLElement {
         }
 
         /* ── save button ────────────────────────────────────────── */
+        .hint {
+          font-size: 11px;
+          color: rgba(255,255,255,.48);
+          margin-top: 6px;
+          min-height: 14px;
+          font-variant-numeric: tabular-nums;
+        }
+        .hint.warn { color: #EF9F27; }
+        .hint.err  { color: #E24B4A; }
+        .hint.ok   { color: rgba(151,196,89,.9); }
+
         .save-btn {
           flex-shrink: 0;
           display: flex; align-items: center; justify-content: center; gap: 5px;
@@ -308,13 +322,43 @@ class GardenMetersCard extends HTMLElement {
     });
   }
 
+  _fmtM3(v) { return Number(v).toFixed(3).replace('.', ','); }
+
+  /* Walidacja odczytu: puste pole nie zapisuje 0, niższy odczyt i duży skok
+     wymagają drugiego kliknięcia, powyżej max input_number — błąd. */
+  _validate(idx, v) {
+    const entityId = idx === 1 ? this._config.entity_ogrod1 : this._config.entity_ogrod2;
+    const orig = this._numVal(entityId);
+    const max  = parseFloat(this._hass?.states[entityId]?.attributes?.max);
+    if (isNaN(v))                      return { level: 'err',  msg: 'Wpisz odczyt z wodomierza' };
+    if (v < 0)                         return { level: 'err',  msg: 'Odczyt nie może być ujemny' };
+    if (!isNaN(max) && v > max)        return { level: 'err',  msg: `Maksymalnie ${max} m³ — sprawdź przecinek` };
+    const d = v - orig;
+    if (d < -0.0005)                   return { level: 'warn', msg: `Niższy niż poprzedni (${this._fmtM3(orig)} m³) — wymiana licznika? Kliknij ponownie, aby zapisać` };
+    if (d > 50)                        return { level: 'warn', msg: `Skok o +${d.toFixed(1).replace('.', ',')} m³ — sprawdź przecinek. Kliknij ponownie, aby zapisać` };
+    if (Math.abs(d) < 0.0005)          return { level: 'same', msg: `bez zmian · poprzednio ${this._fmtM3(orig)} m³` };
+    return { level: 'ok', msg: `+${this._fmtM3(d)} m³ od poprzedniego odczytu (${this._fmtM3(orig)})` };
+  }
+
+  _showHint(idx, chk) {
+    const el = this.shadowRoot.getElementById(`hint${idx}`);
+    if (!el) return;
+    el.textContent = chk.msg;
+    el.className = 'hint' + (chk.level === 'err' ? ' err' : chk.level === 'warn' ? ' warn' : chk.level === 'ok' ? ' ok' : '');
+  }
+
   _handleChange(inp, idx, entityId) {
-    const v     = parseFloat(inp.value);
-    const orig  = this._numVal(entityId);
-    const dirty = !isNaN(v) && v !== orig;
-    if (idx === 1) { this._val1 = isNaN(v) ? 0 : v; this._dirty1 = dirty; }
-    else           { this._val2 = isNaN(v) ? 0 : v; this._dirty2 = dirty; }
+    const v     = inp.value.trim() === '' ? NaN : parseFloat(inp.value.replace(',', '.'));
+    const chk   = this._validate(idx, v);
+    const dirty = chk.level === 'ok' || chk.level === 'warn';
+    if (idx === 1) { this._val1 = isNaN(v) ? null : v; this._dirty1 = dirty; }
+    else           { this._val2 = isNaN(v) ? null : v; this._dirty2 = dirty; }
+    this._check[idx] = chk;
+    this._armed[idx] = false;
+    this._showHint(idx, chk);
     this._refreshSaveBtn(idx, dirty, false);
+    const btn = this.shadowRoot.getElementById(`save${idx}`);
+    if (btn) btn.disabled = chk.level === 'err';
   }
 
   _refreshSaveBtn(idx, dirty, saving) {
@@ -337,6 +381,22 @@ class GardenMetersCard extends HTMLElement {
     const entityN  = idx === 1 ? cfg.entity_ogrod1   : cfg.entity_ogrod2;
     const confirmN = idx === 1 ? cfg.entity_confirm1  : cfg.entity_confirm2;
     const val      = idx === 1 ? this._val1           : this._val2;
+
+    const chk = this._validate(idx, val == null ? NaN : val);
+    if (chk.level === 'err') { this._showHint(idx, chk); return; }
+    if (chk.level === 'warn' && !this._armed[idx]) {
+      this._armed[idx] = true;
+      this._showHint(idx, chk);
+      const btn = this.shadowRoot.getElementById(`save${idx}`);
+      if (btn) {
+        btn.innerHTML = '<span>Na pewno?</span>';
+        btn.style.color = '#EF9F27';
+        btn.style.background = 'rgba(239,159,39,.14)';
+        btn.style.borderColor = 'rgba(239,159,39,.4)';
+      }
+      return;
+    }
+    this._armed[idx] = false;
 
     if (idx === 1) this._saving1 = true; else this._saving2 = true;
     this._refreshSaveBtn(idx, false, true);
@@ -364,6 +424,7 @@ class GardenMetersCard extends HTMLElement {
       if (btn) {
         btn.disabled          = false;
         btn.innerHTML         = `<span>⚠ Błąd</span>`;
+        this._showHint(idx, { level: 'err', msg: `Nie zapisano: ${err?.message || err?.code || 'błąd połączenia'}` });
         btn.style.color       = '#FF453A';
         btn.style.background  = 'rgba(255,69,58,.1)';
         btn.style.borderColor = 'rgba(255,69,58,.3)';

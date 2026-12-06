@@ -7,6 +7,31 @@
     - input_button.wywoz_szamba
   conditions: []
   actions:
+  # Bezpiecznik: drugie kliknięcie / pusty zbiornik / niedostępny licznik → nic nie resetuj
+  - variables:
+      wywoz_powod_odrzucenia: >
+        {% if not is_number(states('sensor.water_1_total_2')) or not is_number(states('sensor.water_2_total')) %}licznik wody niedostępny
+        {%- elif states('sensor.szambo_godziny_od_wywozu') | float(999) < 24 %}od ostatniego wywozu minęło mniej niż 24 h
+        {%- elif states('sensor.szambo_zuzycie') | float(0) < 3 %}w szambie jest tylko {{ states('sensor.szambo_zuzycie') }} m³
+        {%- endif %}
+  - if:
+    - condition: template
+      value_template: "{{ wywoz_powod_odrzucenia | trim != '' }}"
+    then:
+    - action: logbook.log
+      data:
+        name: "Wywóz szamba \U0001F69B"
+        message: "Zignorowano potwierdzenie wywozu: {{ wywoz_powod_odrzucenia | trim }}."
+    - action: script.log_push
+      data:
+        wpis: '{"ts":"{{ now().strftime(''%Y-%m-%dT%H:%M'') }}","typ":"szambo","akcja":"ZIGNOROWANO","info":"{{ wywoz_powod_odrzucenia | trim }}","lm":{{ states(''sensor.szambo_zuzycie'') | float(0) | round(2) }}}'
+    - action: notify.send_message
+      target:
+        entity_id: notify.iphone_tk
+      data:
+        title: "Szambo: wywóz nie zapisany"
+        message: "Zignorowano potwierdzenie wywozu — {{ wywoz_powod_odrzucenia | trim }}. Historia i rozliczenie bez zmian."
+    - stop: "Wywóz odrzucony przez bezpiecznik"
   - action: input_boolean.turn_off
     target:
       entity_id: input_boolean.szambo_wywoz_zaplanowany

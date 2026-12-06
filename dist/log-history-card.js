@@ -381,6 +381,7 @@ function nodeStyle(e) {
     return e.akcja === 'ON'  ? { bg: 'rgba(255,214,10,0.14)', outline: 'rgba(255,214,10,0.25)' }
          : e.akcja === 'KEEP'? { bg: 'rgba(255,159,10,0.12)', outline: 'rgba(255,159,10,0.22)' }
          :                     { bg: 'rgba(99,99,102,0.18)',  outline: 'rgba(99,99,102,0.20)' };
+  if (e.typ === 'szambo' && e.akcja === 'ZIGNOROWANO') return { bg: 'rgba(255,255,255,0.06)', outline: 'rgba(255,255,255,0.14)' };
   if (e.typ === 'szambo') return e.akcja === 'ALERT_KRYTYCZNY'
     ? { bg: 'rgba(255,69,58,0.14)', outline: 'rgba(255,69,58,0.25)' }
     : { bg: 'rgba(255,159,10,0.14)', outline: 'rgba(255,159,10,0.25)' };
@@ -465,6 +466,8 @@ function titleAndDetail(e, PEOPLE) {
                 :                      'Poręcz — wyłączono';
     return { titleColor: col, titleText: title, detail: e.info ?? '', avatarPeople: null };
   }
+  if (e.typ === 'szambo' && e.akcja === 'ZIGNOROWANO')
+    return { titleColor: 'rgba(255,255,255,0.65)', titleText: 'Wywóz szamba — zignorowano', detail: `${e.info || 'bezpiecznik'} · poziom ${e.lm}m³`, avatarPeople: null };
   if (e.typ === 'szambo') return e.akcja === 'ALERT_KRYTYCZNY'
     ? { titleColor: 'rgba(255,69,58,0.90)', titleText: 'Szambo — alert krytyczny', detail: `Poziom: ${e.lm}m³`, avatarPeople: null }
     : { titleColor: 'rgba(255,159,10,0.90)', titleText: 'Wywóz szamba', detail: `Dom1: ${e.d1m}m³ = ${e.d1z}zł · Dom2: ${e.d2m}m³ = ${e.d2z}zł · Razem: ${e.lm}m³`, avatarPeople: null };
