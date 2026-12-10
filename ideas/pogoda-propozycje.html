@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zakładka Pogoda — propozycje (P2/P3)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #05080f; color: #fff; font-family: -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .page { max-width: 880px; margin: 0 auto; padding: 18px 12px 80px; }
+  h1 { font-size: 20px; margin: 4px 4px 2px; }
+  h2 { font-size: 15px; margin: 34px 4px 4px; }
+  .sub { font-size: 12.5px; color: rgba(255,255,255,.55); margin: 0 4px 10px; line-height: 1.5; }
+  .tag { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.06em; padding:2px 7px; border-radius:6px; margin-right:6px; vertical-align:2px; }
+  .p2 { background: rgba(239,159,39,.16); color:#EF9F27; } .p3 { background: rgba(133,183,235,.16); color:#85B7EB; }
+  .cols { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+  .col h3 { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: rgba(255,255,255,.48); margin: 6px 4px 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; background: #1A2540; border-radius: 20px; padding: 4px 12px 4px 8px; margin: 10px 0 6px; }
+  .pill i { width: 6px; height: 6px; border-radius: 50%; background: #5AC8FA; } .pill i.live { background:#97C459; }
+  .pill span { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #5AC8FA; }
+  .card { background: linear-gradient(150deg,#0b1120 0%,#0d1828 100%); border: 1px solid rgba(255,255,255,.08); border-radius: 20px; padding: 12px; }
+  /* schemat układu */
+  .sec { border: 1px dashed rgba(255,255,255,.14); border-radius: 16px; padding: 8px; margin-bottom: 10px; }
+  .sec > b { display:block; font-size: 11px; color: rgba(255,255,255,.62); margin: 0 2px 6px; }
+  .blk { font-size: 11.5px; border-radius: 10px; padding: 7px 9px; margin-top: 5px; background: rgba(255,255,255,.05); color: rgba(255,255,255,.8); display:flex; justify-content:space-between; gap:8px; }
+  .blk em { font-style: normal; color: rgba(255,255,255,.45); white-space: nowrap; }
+  .blk.old { background: rgba(226,75,74,.10); color: #F0A3A2; } .blk.old em { color: rgba(240,163,162,.7); }
+  .blk.new { background: rgba(151,196,89,.12); color: #C5E39E; } .blk.new em { color: rgba(197,227,158,.7); }
+  .blk.move { background: rgba(133,183,235,.12); color: #B9D6F5; } .blk.move em { color: rgba(185,214,245,.7); }
+  .legend { font-size: 11.5px; color: rgba(255,255,255,.55); margin: 6px 4px 0; display:flex; gap:14px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  /* karta stacji */
+  .sum { font-size: 15px; font-weight: 600; line-height: 1.3; padding: 2px 4px 0; }
+  .met { font-size: 12px; font-weight: 500; color: rgba(255,255,255,.55); padding: 3px 4px 10px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .m { position:relative; border-radius:14px; padding:10px 11px 10px; background: rgba(255,255,255,.05); min-height: 118px; overflow:hidden; transition: transform .15s ease; cursor:pointer; }
+  .m:active { transform: scale(.97); }
+  .m .n { font-size: 11px; font-weight: 600; letter-spacing:.04em; text-transform: uppercase; color: rgba(255,255,255,.55); display:flex; align-items:center; gap:6px; }
+  .m .v { font-size: 30px; font-weight: 600; letter-spacing: -.02em; margin-top: 6px; line-height: 1; }
+  .m .v small { font-size: 14px; font-weight: 500; color: rgba(255,255,255,.55); margin-left: 2px; letter-spacing:0; }
+  .m .d { font-size: 12px; color: rgba(255,255,255,.72); margin-top: 5px; line-height:1.3; }
+  .cap { position:relative; height: 5px; border-radius: 99px; background: rgba(255,255,255,.10); margin-top: 10px; }
+  .cap .f { position:absolute; top:0; bottom:0; border-radius: 99px; }
+  .cap .dot { position:absolute; top:50%; width: 9px; height: 9px; border-radius:50%; background:#fff; border: 2px solid #0d1828; transform: translate(-50%,-50%); }
+  .scale { display:flex; justify-content:space-between; font-size: 10px; color: rgba(255,255,255,.48); margin-top: 4px; }
+  .m.wide { grid-column: span 2; min-height: 0; display:flex; gap: 14px; align-items:center; }
+  .spark { flex:1; height: 46px; }
+  .note { font-size: 12px; color: rgba(255,255,255,.55); line-height: 1.5; margin: 8px 4px 0; }
+  /* przed/po kafel */
+  .old-btn { border-radius: 18px; background: linear-gradient(145deg,#0e1a2e 0%,#091220 100%); border:1px solid rgba(255,255,255,.07); padding: 12px; min-height: 118px; }
+  .old-btn .n { font-size: 9px; letter-spacing:.1em; text-transform: uppercase; color: rgba(255,255,255,.28); }
+  .old-btn .v { font-size: 34px; font-weight: 700; margin-top: 6px; color: #FF9F0A; }
+  .old-btn .x { font-size: 8px; color: rgba(255,255,255,.18); margin-top: 6px; }
+  ul.list { margin: 6px 4px 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: rgba(255,255,255,.8); }
+  ul.list b { color:#fff; }
+  .ani { display:flex; gap: 10px; }
+  .ani .card { flex:1; text-align:center; padding: 14px 10px; }
+  .orb { width: 46px; height: 46px; border-radius: 50%; margin: 6px auto 8px; background: radial-gradient(circle at 40% 40%, #FFE27A, #FF9F0A); }
+  .busy .orb { animation: spin 1.2s linear infinite, glow 1.6s ease-in-out infinite; }
+  .busy .ring { animation: pulse 1s ease-in-out infinite; }
+  .calm .orb { box-shadow: 0 0 0 0 rgba(255,214,10,.0); }
+  .calm .now { animation: pulse2 3s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes glow { 50% { box-shadow: 0 0 24px 6px rgba(255,180,40,.6) } }
+  @keyframes pulse { 50% { opacity:.2 } }
+  @keyframes pulse2 { 0%,100% { box-shadow: 0 0 0 0 rgba(255,214,10,0) } 50% { box-shadow: 0 0 0 5px rgba(255,214,10,.18) } }
+  .ani small { font-size: 11.5px; color: rgba(255,255,255,.55); display:block; line-height:1.4; }
+  .ring, .now { display:inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(255,214,10,.14); color:#FFD60A; margin: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Zakładka Pogoda — co jeszcze proponuję</h1>
+  <div class="sub">Nowe prognozy, wspólna skala temperatur i jedna pigułka sekcji są już wdrożone (v3.66.0). Poniżej reszta przeglądu, do Twojej decyzji. Każdy punkt można wziąć osobno.</div>
+
+  <!-- 1. Układ -->
+  <h2><span class="tag p2">P2</span>Układ zakładki — przed i po</h2>
+  <div class="sub">Dziś każda sekcja ma <b>dwa poziomy nagłówków</b>: nagłówek HA („Prognoza”, „Wiatr”, „Astronomia”) i pod nim pigułkę. Wiatr leży w Astronomii, Windy w sekcji „Wiatr” bez wiatru, a klimat w domu wśród prognoz. Proponuję 4 sekcje, każdą z jednym nagłówkiem (pigułką).</div>
+  <div class="cols">
+    <div class="col"><h3>Teraz</h3>
+      <div class="sec"><b>Nagłówek „Prognoza”</b>
+        <div class="blk">pigułka „Teraz” + aha-weather-card <em>+ nawożenia w configu</em></div>
+        <div class="blk">Prognoza godzinowa <em>nowa</em></div>
+        <div class="blk">Prognoza 5 dni <em>nowa</em></div>
+        <div class="blk old">Klimat w domu (button-card) <em>nie pogoda</em></div>
+      </div>
+      <div class="sec"><b>Nagłówek „Wiatr”</b>
+        <div class="blk">Windy (mapa) <em></em></div>
+        <div class="blk">pigułka „Czujniki na żywo”</div>
+        <div class="blk">Opady (aha-rain-card)</div>
+        <div class="blk old">UV <em>button-card ~400 l.</em></div>
+        <div class="blk old">Ciśnienie <em>button-card ~250 l.</em></div>
+        <div class="blk old">Wilgotność + punkt rosy <em>~230 l.</em></div>
+      </div>
+      <div class="sec"><b>Nagłówek „Astronomia”</b>
+        <div class="blk">Zegar słoneczny <em>kilkanaście animacji</em></div>
+        <div class="blk">Księżyc</div>
+        <div class="blk">Zdarzenia astronomiczne <em>animacje</em></div>
+        <div class="blk old">Wiatr (button-card) <em>w złej sekcji</em></div>
+        <div class="blk">pigułka „Historia 24h” + 3 wykresy</div>
+      </div>
+    </div>
+    <div class="col"><h3>Propozycja</h3>
+      <div class="sec"><b>● Prognoza</b>
+        <div class="blk">Teraz — aha-weather-card <em>bez nawożeń</em></div>
+        <div class="blk">Prognoza godzinowa</div>
+        <div class="blk">Prognoza 5 dni</div>
+      </div>
+      <div class="sec"><b>● Stacja — na żywo</b>
+        <div class="blk new">aha-station-metric-card ×5 <em>opad · UV · ciśnienie · wilgotność · wiatr</em></div>
+        <div class="blk">Windy (mapa) <em>na dole sekcji</em></div>
+      </div>
+      <div class="sec"><b>● Niebo</b>
+        <div class="blk">Zegar słoneczny <em>spokojniejszy</em></div>
+        <div class="blk">Księżyc</div>
+        <div class="blk">Zdarzenia astronomiczne <em>spokojniejsze</em></div>
+      </div>
+      <div class="sec"><b>● Historia 24h</b>
+        <div class="blk">3 wykresy apexcharts <em>już w kolorach projektu</em></div>
+      </div>
+      <div class="sec"><b>Poza zakładką</b>
+        <div class="blk move">Klimat w domu → widok Parter <em>P3</em></div>
+        <div class="blk move">Harmonogram nawożeń → widok Ogród <em>P3</em></div>
+      </div>
+    </div>
+  </div>
+  <div class="legend"><span><i style="background:rgba(226,75,74,.35)"></i>do zastąpienia / przeniesienia</span><span><i style="background:rgba(151,196,89,.4)"></i>nowa karta</span><span><i style="background:rgba(133,183,235,.4)"></i>przenosiny</span></div>
+
+  <!-- 2. Karta stacji -->
+  <h2><span class="tag p2">P2</span>Nowa karta stacji — ten sam język co prognozy</h2>
+  <div class="sub">Jedna karta <code>aha-station-metric-card</code> zamiast pięciu button-cardów (~1200 linii YAML). Ma zdanie podsumowania na górze, kapsułę zakresu z kropką „teraz”, skalę temperatur i tokeny z v3.66.0. Tap na kafelek otwiera historię (more-info).</div>
+  <div class="cols">
+    <div class="col"><h3>Teraz (button-card)</h3>
+      <div class="grid">
+        <div class="old-btn"><div class="n">Indeks UV</div><div class="v" style="color:#30D158">0.4</div><div class="x">0 ─────────── 11+</div></div>
+        <div class="old-btn"><div class="n">Ciśnienie</div><div class="v" style="color:#fff">1018</div><div class="x">hPa · trend</div></div>
+        <div class="old-btn"><div class="n">Wilgotność</div><div class="v" style="color:#5AC8FA">86%</div><div class="x">8–16° komfort</div></div>
+        <div class="old-btn"><div class="n">Wiatr</div><div class="v" style="color:#FF9F0A">18</div><div class="x">km/h · W</div></div>
+      </div>
+      <div class="note">Każdy kafel ma inny układ, inne tło (145°, radius 18) i tekst o kontraście 0.15–0.28. Pasek punktu rosy jest skopiowany w dwóch miejscach.</div>
+    </div>
+    <div class="col"><h3>Propozycja</h3>
+      <div class="pill"><i class="live"></i><span>Stacja — na żywo</span></div>
+      <div class="card">
+        <div class="sum">Wilgotno i wietrznie z zachodu, ciśnienie spada.</div>
+        <div class="met">Punkt rosy 2.8° · porywy 34 km/h · 6 mm dziś</div>
+        <div class="grid">
+          <div class="m"><div class="n">💧 Opad dziś</div><div class="v">6.0<small>mm</small></div><div class="d">Teraz 0.4 mm/h · od 11:20</div>
+            <div class="cap"><div class="f" style="left:0;width:40%;background:linear-gradient(90deg,#9FD3FF,#5AB0FF)"></div></div><div class="scale"><span>0</span><span>15 mm</span></div></div>
+          <div class="m"><div class="n">🌬 Wiatr</div><div class="v">18<small>km/h</small></div><div class="d" style="color:#FFB340">Porywy 34 · z zachodu</div>
+            <div class="cap"><div class="f" style="left:0;width:34%;background:linear-gradient(90deg,rgba(255,179,64,.5),#FFB340)"></div><div class="dot" style="left:18%"></div></div><div class="scale"><span>0</span><span>100</span></div></div>
+          <div class="m"><div class="n">◎ Ciśnienie</div><div class="v">1018<small>hPa</small></div><div class="d">↓ 3 hPa w 3 h — zmiana pogody</div>
+            <svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" style="width:100%;height:30px;margin-top:6px"><path d="M0,8 C20,7 35,9 50,12 S80,20 100,22" fill="none" stroke="#85B7EB" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="100" cy="22" r="2.5" fill="#fff"/></svg></div>
+          <div class="m"><div class="n">💦 Wilgotność</div><div class="v">86<small>%</small></div><div class="d">Punkt rosy 2.8° · parno nie jest</div>
+            <div class="cap"><div class="f" style="left:30%;width:40%;background:rgba(151,196,89,.35)"></div><div class="dot" style="left:86%"></div></div><div class="scale"><span>0</span><span>komfort 40–60</span><span>100</span></div></div>
+          <div class="m wide"><div><div class="n">☀︎ UV</div><div class="v">0.4</div></div><div style="flex:1"><div class="d">Niski — ochrona niepotrzebna. Szczyt 0.9 o 12:40.</div>
+            <div class="cap"><div class="f" style="left:0;width:100%;background:linear-gradient(90deg,#97C459,#FFD60A 30%,#FF9F0A 55%,#E24B4A 80%,#A86AC2)"></div><div class="dot" style="left:4%"></div></div><div class="scale"><span>0</span><span>3</span><span>6</span><span>8</span><span>11+</span></div></div></div>
+        </div>
+      </div>
+      <div class="note">Konfiguracja: <code>type: custom:aha-station-metric-card</code> z listą <code>metrics:</code> (rain, wind, pressure, humidity, uv). Encje ustawiasz w configu, z rozsądnymi domyślnymi dla Ecowitta.</div>
+    </div>
+  </div>
+
+  <!-- 3. Animacje -->
+  <h2><span class="tag p2">P2</span>Spokojniejsze „Niebo”</h2>
+  <div class="sub">Zasada projektu: animuje się tylko to, co dzieje się teraz. Zegar słoneczny i karta zdarzeń mają dziś kilkanaście równoległych animacji (obroty, glow, mruganie).</div>
+  <div class="ani">
+    <div class="card busy"><div class="orb"></div><span class="ring">za 2 h</span><span class="ring">pełnia</span><small>Teraz: obrót, glow i mruganie naraz, cały czas.</small></div>
+    <div class="card calm"><div class="orb"></div><span class="now">zachód 15:38</span><small>Propozycja: statyczna grafika. Pulsuje tylko najbliższe zdarzenie (≤ 1 h), jak w reszcie kart.</small></div>
+  </div>
+
+  <!-- 4. Drobne -->
+  <h2><span class="tag p3">P3</span>Porządki</h2>
+  <ul class="list">
+    <li><b>Klimat w domu</b> → widok Parter (to nie pogoda).</li>
+    <li><b>Harmonogram nawożeń</b> z configu aha-weather-card → widok Ogród (jest już <code>aha-fertilization-schedule-card</code>).</li>
+    <li><b>Martwe pliki</b> <code>cards/5day_forecast.yaml</code>, <code>16hr_forecast.yaml</code>, <code>current_weather.yaml</code> → usunąć.</li>
+    <li><b>Repo ↔ HA:</b> <code>dashboards/main.yaml</code> jest starszy niż dashboard na HA (brak nagłówków sekcji, aha-rain-card). Warto raz wyeksportować HA do repo, żeby repo znów było źródłem prawdy.</li>
+  </ul>
+</div>
+</body>
+</html>

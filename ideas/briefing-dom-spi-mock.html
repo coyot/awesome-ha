@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aha-briefing-card — „Dom śpi” (makieta v2)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #000;
+    font-family: -apple-system, system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 28px 16px 60px;
+    color: rgba(255,255,255,.88);
+  }
+  h1 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.38); margin: 0 0 14px; }
+
+  /* ── kontrolki makiety (nie część karty) ── */
+  .seg { display: inline-flex; background: rgba(255,255,255,.07); border-radius: 9px; padding: 2px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center; }
+  .seg button { all: unset; cursor: pointer; font-size: 12px; font-weight: 500; padding: 6px 11px; border-radius: 7px; color: rgba(255,255,255,.6); transition: background .2s, color .2s; }
+  .seg button.on { background: rgba(255,255,255,.16); color: #fff; }
+  .scrub { width: 360px; display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font-size: 11px; color: rgba(255,255,255,.4); font-variant-numeric: tabular-nums; }
+  .scrub input { flex: 1; accent-color: #8a80ff; }
+  .scrub.hide { visibility: hidden; }
+  .note { width: 360px; font-size: 11.5px; line-height: 1.6; color: rgba(255,255,255,.42); margin-top: 18px; }
+  .note b { color: rgba(255,255,255,.65); font-weight: 600; }
+
+  /* ── KARTA ── */
+  .card {
+    position: relative; width: 360px; border-radius: 20px; overflow: hidden;
+    isolation: isolate;
+    transition: box-shadow 1.2s ease, border-color 1.2s ease;
+    border: 1px solid rgba(140,130,255,.10);
+  }
+  .card.breathe { animation: night-breathe 7s ease-in-out infinite; }
+  @keyframes night-breathe { 0%,100% { box-shadow: 0 0 0 0 rgba(120,110,230,0); } 50% { box-shadow: 0 0 0 4px rgba(120,110,230,.08); } }
+  .card.alarm { border-color: rgba(226,75,74,.45); animation: night-pulse-alarm 2.4s ease-in-out infinite; }
+  @keyframes night-pulse-alarm { 0%,100% { box-shadow: 0 0 0 0 rgba(226,75,74,0); } 50% { box-shadow: 0 0 0 5px rgba(226,75,74,.18); } }
+  .card.morning { border-color: rgba(255,255,255,.08); }
+
+  /* niebo */
+  .sky { position: absolute; inset: 0; z-index: -3; transition: background 1.2s ease; }
+  .stars, .clouds, .snow { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+  .star { position: absolute; border-radius: 50%; background: #fff; animation: tw var(--d) ease-in-out var(--dl) infinite; }
+  @keyframes tw { 0%,100% { opacity: var(--o); } 50% { opacity: calc(var(--o) * .35); } }
+  .cloud { position: absolute; border-radius: 50%; filter: blur(18px); background: rgba(120,120,170,.16); animation: drift var(--d) linear infinite; }
+  @keyframes drift { from { transform: translateX(-60px); } to { transform: translateX(420px); } }
+  .flake { position: absolute; top: -6px; width: 2px; height: 2px; border-radius: 50%; background: rgba(230,235,255,.55); animation: fall var(--d) linear var(--dl) infinite; }
+  @keyframes fall { to { transform: translate(var(--dx), 330px); } }
+  .moon { position: absolute; z-index: -2; transition: left 1.2s ease, top 1.2s ease, opacity 1.2s ease; filter: drop-shadow(0 0 10px rgba(220,215,255,.35)); }
+  .sun { position: absolute; z-index: -2; left: 250px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(255,200,120,.55), rgba(255,160,80,0) 65%); transition: top 1.2s ease, opacity 1.2s ease; }
+
+  /* dom (sylwetka) */
+  .house { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; z-index: -1; }
+  .house svg { display: block; width: 100%; height: 100%; }
+  .win { transition: fill 1.2s ease, opacity 1.2s ease; }
+  .win.tv { animation: tv 3.2s steps(1) infinite; }
+  @keyframes tv { 0% { opacity: .9; } 18% { opacity: .55; } 31% { opacity: .8; } 52% { opacity: .45; } 70% { opacity: .85; } 86% { opacity: .6; } }
+
+  /* treść */
+  .body { position: relative; padding: 18px 18px 74px; transition: color 1.2s ease; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .title { font-size: 22px; font-weight: 600; letter-spacing: -.4px; display: flex; align-items: center; gap: 8px; color: var(--t1); }
+  .sub { font-size: 11.5px; color: var(--t3); margin-top: 5px; font-variant-numeric: tabular-nums; }
+  .clock { font-size: 44px; font-weight: 200; letter-spacing: -2px; line-height: .9; color: var(--t2); font-variant-numeric: tabular-nums; }
+  .clock small { display: block; font-size: 10px; letter-spacing: .04em; font-weight: 500; text-align: right; margin-top: 6px; color: var(--t3); }
+
+  /* oś nocy */
+  .track { margin-top: 16px; }
+  .track-lbl { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); margin-bottom: 4px; }
+  .track svg { display: block; width: 100%; height: 46px; overflow: visible; }
+
+  /* status domu */
+  .status { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--t2); background: var(--tile); border-radius: 12px; padding: 8px 10px; transition: opacity .5s ease, transform .5s ease; }
+  .row .ic { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; flex-shrink: 0; }
+  .row .tx { flex: 1; min-width: 0; }
+  .row .tx small { display: block; font-size: 10.5px; color: var(--t3); margin-top: 1px; }
+  .row .act { all: unset; cursor: pointer; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 99px; color: var(--t1); background: rgba(160,150,255,.12); }
+  .row .act:active { transform: scale(.96); }
+  .row.ok { background: transparent; padding: 2px 2px; color: var(--t3); font-size: 12px; }
+  .row.warn .ic { background: rgba(239,159,39,.14); }
+  .row.alarm { background: rgba(226,75,74,.12); color: rgba(255,215,212,.92); }
+  .row.alarm .ic { background: rgba(226,75,74,.25); }
+  .row.alarm .act { background: rgba(226,75,74,.28); color: #fff; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .blink { animation: blink 3.5s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .row.gone { opacity: 0; transform: translateY(-4px); }
+
+  /* temperatury */
+  .temps { display: flex; gap: 6px; margin-top: 10px; }
+  .t { flex: 1; background: var(--tile); border-radius: 12px; padding: 8px 10px; }
+  .t .k { font-size: 9.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--t3); }
+  .t .v { font-size: 17px; font-weight: 500; color: var(--t1); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .t .v.frost { color: #9fc3ee; }
+
+  /* poranek (podgląd) */
+  .sep { height: 1px; background: var(--line); margin: 12px 0 9px; }
+  .mo { font-size: 12px; line-height: 1.75; color: var(--t3); }
+  .mo b { font-weight: 600; color: var(--t2); }
+  .foot { margin-top: 10px; display: flex; justify-content: space-between; font-size: 10px; color: var(--t4); font-variant-numeric: tabular-nums; }
+
+  /* poranek — karta „Dzień dobry” */
+  .greet { font-size: 23px; font-weight: 700; letter-spacing: -.4px; color: rgba(255,255,255,.94); }
+  .night-sum { margin-top: 14px; background: rgba(255,255,255,.06); border-radius: 14px; padding: 11px 12px; }
+  .night-sum .h { display: flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.5); margin-bottom: 7px; }
+  .night-sum .big { font-size: 15px; font-weight: 600; color: rgba(255,255,255,.9); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .chip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.07); color: rgba(255,255,255,.7); }
+  .chip.good { background: rgba(151,196,89,.14); color: #b9dd8a; }
+  .chip.cold { background: rgba(133,183,235,.14); color: #a9cdf2; }
+  .chip.amber { background: rgba(239,159,39,.14); color: #f3bd6b; }
+  .rest { margin-top: 12px; font-size: 11px; color: rgba(255,255,255,.38); }
+
+  /* pasek */
+  .band { position: relative; width: 360px; border-radius: 16px; overflow: hidden; padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+          background: linear-gradient(170deg,#05060f,#0e0c24); border: .5px solid rgba(140,130,255,.14); color: rgba(214,210,255,.74); font-size: 13.5px; font-weight: 500; }
+  .band .r { margin-left: auto; display: flex; gap: 10px; font-size: 11.5px; color: rgba(200,195,255,.45); font-variant-numeric: tabular-nums; }
+  .band .w { color: #f3bd6b; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<h1>aha-briefing-card · tryb „Dom śpi” · makieta v2</h1>
+
+<div class="seg" id="seg">
+  <button data-s="evening" class="on">Wieczór</button>
+  <button data-s="deep">Głęboka noc</button>
+  <button data-s="dawn">Przed świtem</button>
+  <button data-s="alarm">Ktoś otworzył drzwi</button>
+  <button data-s="morning">Dzień dobry</button>
+  <button data-s="band">Pasek</button>
+</div>
+<div class="scrub" id="scrub"><span>21:04</span><input type="range" id="t" min="0" max="100" step="0.1"><span>8:18</span></div>
+
+<div id="stage"></div>
+
+<div class="note" id="note"></div>
+
+<script>
+/* ───────────────── dane: prawdziwy stan domu z 6/7 grudnia 2026 ───────────────── */
+const SLEEP  = hm(21, 4);            // input_boolean.tryb_noc → on (last_changed)
+const SUNRISE = hm(31, 48);          // sun.sun next_rising 07:48 (następny dzień = 24+7)
+const RESET  = hm(32, 18);           // tryb_noc_reset_rano: wschód + 30 min
+const HOURLY = [ // weather.forecast_home, czas lokalny
+  [22,-1.8,'cloudy'],[23,-1.7,'cloudy'],[24,-1.6,'cloudy'],[25,-1.5,'snowy'],[26,-1.4,'cloudy'],[27,-1.3,'cloudy'],
+  [28,-1.1,'cloudy'],[29,-1.1,'cloudy'],[30,-1.0,'cloudy'],[31,-1.0,'cloudy'],[32,-0.9,'cloudy'],[33,-0.7,'cloudy'],[34,-0.3,'cloudy']];
+const INDOOR = { sypialnia: 18.2, leon: 20.5, salon: 19.8 };
+const MOON_DATE = new Date('2026-12-07T03:00:00Z');
+
+const STATES = {
+  evening: { t: hm(22, 0),  tv: true,  porecz: true,  door: false, note:
+    '<b>Wieczór, 22:00 — tak jak teraz.</b> Tryb nocny włączony o 21:04, ale telewizor wciąż gra, a poręcz na klatce świeci. Karta mówi to łagodnie i daje przycisk „Wyłącz” — tapnij, okno w sylwetce domu zgaśnie. Pochmurno, więc gwiazd prawie nie widać.' },
+  deep:    { t: hm(27, 20), tv: false, porecz: false, door: false, note:
+    '<b>Głęboka noc, 3:20.</b> Wszystko zamknięte i wyłączone — zamiast listy jedna szara linia. Sylwetka domu ciemna, karta „oddycha” co 7 s. Nic nie woła o uwagę, bo nie ma o czym mówić.' },
+  dawn:    { t: hm(31, 5),  tv: false, porecz: false, door: false, note:
+    '<b>Przed świtem, 7:05.</b> Niebo przy horyzoncie zaczyna się rozjaśniać (godzina przed wschodem), wzeszedł sierp Księżyca (malejący, ~10% — liczony z daty). Oś nocy prawie pełna.' },
+  alarm:   { t: hm(26, 13), tv: false, porecz: false, door: true, note:
+    '<b>Nocny strażnik, 2:13.</b> Drzwi wejściowe otwarte przy włączonym trybie. Jedyny moment, gdy karta przestaje szeptać: czerwony puls (stan aktywny wg design systemu) i przycisk „To ja”, który gasi alarm. Ta sama informacja idzie push-em do obu telefonów.' },
+  morning: { t: hm(32, 25), note:
+    '<b>Dzień dobry, 8:25</b> — przez 90 min po wyłączeniu trybu. Zwykły briefing z ciepłym świtem i kafelkiem „Twoja noc”: ile trwała, minimum, śnieg, czy ktoś otwierał drzwi i co zostało włączone.' },
+  band:    { t: hm(22, 0), note:
+    '<b>Wariant „pasek”</b> (<code>night.style: band</code>) — dla kogoś, kto chce, by nocą dashboard był jak najniżej. Jedna linia, ostrzeżenie jako bursztynowa liczba.' },
+};
+
+/* ───────────────── narzędzia ───────────────── */
+function hm(h, m) { return h * 60 + m; }                       // minuty od północy dnia zaśnięcia
+function fmt(min) { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60); return `${h}:${String(m).padStart(2, '0')}`; }
+function dur(min) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h ${m} min` : `${m} min`; }
+const lerp = (a, b, k) => a + (b - a) * k;
+const mix = (c1, c2, k) => `rgb(${c1.map((v, i) => Math.round(lerp(v, c2[i], k))).join(',')})`;
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+
+/* faza Księżyca (synodyczna) */
+function moonPhase(d) { const syn = 29.530588853, ref = Date.UTC(2000, 0, 6, 18, 14); return (((d - ref) / 864e5) % syn + syn) % syn / syn; }
+function moonSVG(p, r, fill) {
+  const k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * r, wax = p < .5;
+  const s1 = wax ? 1 : 0, s2 = wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+  return `<svg width="${2*r+2}" height="${2*r+2}" viewBox="${-r-1} ${-r-1} ${2*r+2} ${2*r+2}">
+    <circle r="${r}" fill="rgba(170,165,220,.16)"/>
+    <path d="M0,${-r} A${r},${r} 0 0 ${s1} 0,${r} A${rx},${r} 0 0 ${s2} 0,${-r}Z" fill="${fill}"/></svg>`;
+}
+const PHASE = moonPhase(MOON_DATE);
+const ILLUM = Math.round((1 - Math.cos(2 * Math.PI * PHASE)) / 2 * 100);
+// malejący: wschód Księżyca ≈ wschód Słońca − (1−p)·24,8 h
+const MOONRISE = SUNRISE - (1 - PHASE) * 24.84 * 60;
+
+/* ───────────────── niebo ───────────────── */
+const NIGHT_TOP = [4, 5, 13], NIGHT_MID = [10, 11, 30], NIGHT_LOW = [20, 16, 44];
+const DAWN_LOW = [92, 58, 72], DAWN_MID = [38, 34, 74];
+function skyGradient(t) {
+  const k = Math.max(0, Math.min(1, (t - (SUNRISE - 60)) / 60));  // ostatnia godzina przed wschodem
+  return `linear-gradient(175deg, ${mix(NIGHT_TOP, [12, 18, 44], k)} 0%, ${mix(NIGHT_MID, DAWN_MID, k)} 55%, ${mix(NIGHT_LOW, DAWN_LOW, k)} 100%)`;
+}
+function hourAt(t) { const h = Math.floor(t / 60); return HOURLY.find(x => x[0] === h) || HOURLY[0]; }
+
+function buildSky(el, t, opts) {
+  const R = rng(7), w = hourAt(t), cloudy = w[2] === 'cloudy' || w[2] === 'snowy';
+  let stars = '';
+  for (let i = 0; i < 34; i++) {
+    const x = R() * 100, y = R() * 62, s = R() < .15 ? 1.8 : 1.1, o = (cloudy ? .12 : .55) * (.4 + R() * .6);
+    stars += `<i class="star" style="left:${x}%;top:${y}%;width:${s}px;height:${s}px;--o:${o.toFixed(2)};--d:${(5 + R() * 6).toFixed(1)}s;--dl:-${(R() * 6).toFixed(1)}s"></i>`;
+  }
+  let clouds = '';
+  if (cloudy) for (let i = 0; i < 4; i++)
+    clouds += `<i class="cloud" style="top:${10 + i * 34}px;left:${-40 + i * 70}px;width:${150 + i * 30}px;height:${36 + i * 6}px;--d:${90 + i * 25}s;animation-delay:-${i * 23}s"></i>`;
+  let snow = '';
+  if (w[2] === 'snowy') for (let i = 0; i < 26; i++)
+    snow += `<i class="flake" style="left:${R() * 100}%;--d:${(7 + R() * 5).toFixed(1)}s;--dl:-${(R() * 10).toFixed(1)}s;--dx:${(R() * 30 - 15).toFixed(0)}px"></i>`;
+
+  const moonVis = t >= MOONRISE && !opts.morning;
+  const mk = Math.max(0, Math.min(1, (t - MOONRISE) / (12.4 * 60)));
+  const mx = lerp(20, 300, mk), my = 80 - Math.sin(mk * Math.PI) * 60;
+
+  el.innerHTML = `
+    <div class="sky" style="background:${opts.morning ? 'linear-gradient(175deg,#16233f 0%,#3a3550 45%,#9a6a5e 100%)' : skyGradient(t)}"></div>
+    <div class="stars" style="opacity:${opts.morning ? 0 : 1}">${stars}</div>
+    <div class="clouds">${clouds}</div>
+    <div class="snow">${snow}</div>
+    <div class="moon" style="left:${mx}px;top:${my}px;opacity:${moonVis ? 1 : 0}">${moonSVG(PHASE, 9, 'rgba(232,228,255,.85)')}</div>
+    ${opts.morning ? '<div class="sun" style="top:118px"></div>' : ''}
+    <div class="house">${houseSVG(opts)}</div>`;
+}
+
+/* sylwetka domu: okna świecą, gdy coś jest włączone */
+function houseSVG(o) {
+  const g = o.morning ? '#0d1220' : '#03040b';
+  const snowCap = 'rgba(225,230,255,.28)';
+  return `<svg viewBox="0 0 360 62" preserveAspectRatio="none">
+    <defs><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="2.5"/></filter></defs>
+    <!-- drzewa -->
+    <path d="M26 62 L40 24 L54 62Z M58 62 L68 34 L78 62Z M300 62 L312 30 L324 62Z" fill="${g}"/>
+    <path d="M36 34 L40 24 L44 34 M65 41 L68 34 L71 41 M309 38 L312 30 L315 38" stroke="${snowCap}" stroke-width="1.2" fill="none"/>
+    <!-- płot przy podjeździe -->
+    <path d="M86 62 V50 M100 62 V50 M114 62 V50 M128 62 V50 M84 53 H132" stroke="${g}" stroke-width="2.2"/>
+    <!-- dom -->
+    <path d="M150 62 V32 L205 8 L262 32 V62Z" fill="${g}"/>
+    <path d="M262 62 V38 H310 V62Z" fill="${g}"/>
+    <path d="M150 32 L205 8 L262 32" stroke="${snowCap}" stroke-width="1.4" fill="none"/>
+    <path d="M262 38 H310" stroke="${snowCap}" stroke-width="1.2"/>
+    <!-- okna -->
+    ${win(166, 42, 20, 12, o.tv ? 'rgba(130,165,255,.75)' : null, o.tv ? 'tv' : '')}
+    ${win(192, 42, 12, 12, null)}
+    ${win(201, 20, 8, 10, o.porecz ? 'rgba(255,190,110,.75)' : null)}
+    ${win(226, 42, 18, 12, o.morning ? 'rgba(255,210,150,.55)' : null)}
+    ${win(276, 46, 22, 16, o.door ? 'rgba(255,120,110,.0)' : null)}
+    <!-- drzwi wejściowe -->
+    <rect x="249" y="46" width="9" height="16" rx="1" fill="${o.door ? 'rgba(255,200,140,.85)' : 'rgba(255,255,255,.04)'}"/>
+    ${o.door ? '<rect x="249" y="46" width="9" height="16" fill="rgba(255,180,120,.9)" filter="url(#glow)"/>' : ''}
+  </svg>`;
+}
+function win(x, y, w, h, light, cls = '') {
+  if (!light) return `<rect class="win" x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="rgba(255,255,255,.035)"/>`;
+  return `<rect class="win ${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${light}" filter="url(#glow)"/>
+          <rect class="win ${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${light}"/>`;
+}
+
+/* ───────────────── oś nocy (21:04 → wschód) z krzywą temperatury ───────────────── */
+function trackSVG(t, alarmAt) {
+  const W = 324, H = 46, y0 = 34, x = m => (m - SLEEP) / (SUNRISE - SLEEP) * W;
+  const now = Math.min(Math.max(t, SLEEP), SUNRISE);
+  const temps = HOURLY.filter(h => h[0] * 60 <= SUNRISE + 30);
+  const tMin = Math.min(...temps.map(h => h[1])), tMax = Math.max(...temps.map(h => h[1]));
+  const ty = v => 12 + (1 - (v - tMin) / ((tMax - tMin) || 1)) * 14;
+  const pts = temps.map(h => [x(h[0] * 60), ty(h[1])]).filter(p => p[0] >= 0 && p[0] <= W);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const minPt = temps.reduce((a, b) => b[1] < a[1] ? b : a);
+  let ticks = '';
+  for (let h = 22; h * 60 < SUNRISE; h += 2) ticks += `<line x1="${x(h*60)}" x2="${x(h*60)}" y1="${y0+5}" y2="${y0+8}" stroke="var(--t4)"/><text x="${x(h*60)}" y="${y0+16}" font-size="8.5" text-anchor="middle" fill="var(--t4)">${h % 24}</text>`;
+  const snowH = HOURLY.filter(h => h[2] === 'snowy').map(h =>
+    `<text x="${x(h[0]*60 + 30)}" y="${ty(h[1]) - 5}" font-size="9" text-anchor="middle" fill="rgba(200,215,255,.6)">❄︎</text>`).join('');
+  const dawnStart = x(SUNRISE - 60);
+  return `<svg viewBox="0 0 ${W} ${H}">
+    <defs>
+      <linearGradient id="tr" x1="0" x2="1"><stop offset="0" stop-color="#6c63ff" stop-opacity=".55"/><stop offset="${(dawnStart/W).toFixed(2)}" stop-color="#7b6cff" stop-opacity=".55"/><stop offset="1" stop-color="#ffb07a" stop-opacity=".8"/></linearGradient>
+    </defs>
+    <linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(160,190,240,.16)"/><stop offset="1" stop-color="rgba(160,190,240,0)"/></linearGradient>
+    <path d="${line} L${pts[pts.length-1][0].toFixed(1)},${y0-2} L${pts[0][0].toFixed(1)},${y0-2}Z" fill="url(#ar)"/>
+    <path d="${line}" fill="none" stroke="rgba(170,200,240,.45)" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="${Math.max(x(minPt[0]*60), 2)}" y="${ty(minPt[1]) - 4}" font-size="8.5" text-anchor="${x(minPt[0]*60) < 20 ? 'start' : 'middle'}" fill="rgba(170,200,240,.65)">min ${minPt[1].toFixed(1).replace('.', ',')}°</text>
+    ${snowH}
+    <rect x="0" y="${y0}" width="${W}" height="4" rx="2" fill="var(--line)"/>
+    <rect x="0" y="${y0}" width="${x(now).toFixed(1)}" height="4" rx="2" fill="url(#tr)"/>
+    ${ticks}
+    ${alarmAt ? `<circle cx="${x(alarmAt)}" cy="${y0+2}" r="4" fill="#E24B4A"/>` : ''}
+    <circle cx="${x(now)}" cy="${y0+2}" r="5" fill="rgba(220,215,255,.95)"/>
+    <circle cx="${x(now)}" cy="${y0+2}" r="9" fill="rgba(180,170,255,.18)"/>
+  </svg>`;
+}
+
+/* ───────────────── render karty ───────────────── */
+const ICON = {
+  tv:    '<svg width="13" height="13" viewBox="0 0 24 24" fill="#9fb7ff"><path d="M21 3H3a2 2 0 00-2 2v12a2 2 0 002 2h5v2h8v-2h5a2 2 0 002-2V5a2 2 0 00-2-2zm0 14H3V5h18z"/></svg>',
+  light: '<svg width="13" height="13" viewBox="0 0 24 24" fill="#EF9F27"><path d="M9 21h6v-1H9v1zm3-19a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z"/></svg>',
+  door:  '<svg width="13" height="13" viewBox="0 0 24 24" fill="#ff8a84"><path d="M5 3h11a1 1 0 011 1v16h2v2H3v-2h2V4a1 1 0 010-1zm9 9a1 1 0 100-2 1 1 0 000 2z"/></svg>',
+  ok:    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg>',
+};
+
+const stage = document.getElementById('stage');
+let cur = 'evening', tmin = STATES.evening.t, dev = {};
+
+function render() {
+  const S = STATES[cur];
+  document.getElementById('note').innerHTML = S.note;
+  document.getElementById('scrub').classList.toggle('hide', !['evening', 'deep', 'dawn'].includes(cur));
+  if (cur === 'band') return renderBand();
+  if (cur === 'morning') return renderMorning();
+
+  const t = tmin, alarm = !!dev.door;
+  const vars = alarm
+    ? '--t1:rgba(236,232,255,.9);--t2:rgba(220,216,255,.78);--t3:rgba(200,195,255,.5);--t4:rgba(200,195,255,.3);--tile:rgba(150,140,255,.07);--line:rgba(150,140,255,.12)'
+    : '--t1:rgba(222,218,255,.80);--t2:rgba(214,210,255,.64);--t3:rgba(200,195,255,.44);--t4:rgba(200,195,255,.26);--tile:rgba(150,140,255,.055);--line:rgba(150,140,255,.10)';
+
+  const rows = [];
+  if (alarm) rows.push(`<div class="row alarm"><div class="ic">${ICON.door}</div><div class="tx">Drzwi wejściowe otwarte<small>2:13 · tryb nocny włączony</small></div><button class="act" data-off="door">To ja</button></div>`);
+  if (dev.tv) rows.push(`<div class="row warn" data-k="tv"><div class="ic" style="background:rgba(130,165,255,.14)">${ICON.tv}</div><div class="tx">Telewizor wciąż gra<small>salon · od 19:42</small></div><button class="act" data-off="tv">Wyłącz</button></div>`);
+  if (dev.porecz) rows.push(`<div class="row warn" data-k="porecz"><div class="ic">${ICON.light}</div><div class="tx">Poręcz na klatce świeci</small></div><button class="act" data-off="porecz">Wyłącz</button></div>`.replace('</small>', '<small>piętro · ~4 W</small>'));
+  if (!rows.length) rows.push(`<div class="row ok"><span style="color:var(--t3)">${ICON.ok}</span>Wszystko zamknięte i wyłączone · rolety opuszczone</div>`);
+
+  const w = hourAt(t), outside = w[1];
+  const toWake = SUNRISE - t;
+  const head = t < SUNRISE ? `${dur(toWake)} do wschodu` : 'po wschodzie';
+
+  stage.innerHTML = `<div class="card ${alarm ? 'alarm' : 'breathe'}" style="${vars}">
+    <div id="skyhost"></div>
+    <div class="body">
+      <div class="top">
+        <div>
+          <div class="title">${moonSVG(PHASE < .03 || PHASE > .97 ? .25 : PHASE, 8, 'rgba(222,218,255,.85)')}${alarm ? 'Dom czuwa' : 'Dom śpi'}</div>
+          <div class="sub">od ${fmt(SLEEP)} · ${head}</div>
+        </div>
+        <div class="clock">${fmt(t)}<small>wschód ${fmt(SUNRISE)}</small></div>
+      </div>
+
+      <div class="track">${trackSVG(t, alarm ? hm(26, 13) : null)}</div>
+
+      <div class="status">${rows.join('')}</div>
+
+      <div class="temps">
+        <div class="t"><div class="k">Na zewnątrz</div><div class="v ${outside < 0 ? 'frost' : ''}">${outside.toFixed(1).replace('.', ',')}°</div></div>
+        <div class="t"><div class="k">Sypialnia</div><div class="v">${String(INDOOR.sypialnia).replace('.', ',')}°</div></div>
+        <div class="t"><div class="k">Leon</div><div class="v">${String(INDOOR.leon).replace('.', ',')}°</div></div>
+      </div>
+
+      <div class="sep"></div>
+      <div class="mo">
+        <b>Rano</b> · −0,9°, pochmurno, bez opadów — ślisko po nocnym śniegu<br>
+        <b>Śr 9.12</b> · odpady zmieszane — wystaw we wtorek wieczorem
+      </div>
+      <div class="foot"><span>tryb zgaśnie sam o ${fmt(RESET)}</span><span>Księżyc ${ILLUM}%</span></div>
+    </div>
+  </div>`;
+  buildSky(stage.querySelector('#skyhost'), t, { tv: dev.tv, porecz: dev.porecz, door: alarm });
+  stage.querySelectorAll('[data-off]').forEach(b => b.onclick = () => {
+    const k = b.dataset.off, row = b.closest('.row'); row.classList.add('gone');
+    setTimeout(() => { dev[k] = false; render(); }, 450);
+  });
+}
+
+function renderMorning() {
+  stage.innerHTML = `<div class="card morning">
+    <div id="skyhost"></div>
+    <div class="body" style="--t3:rgba(255,255,255,.5)">
+      <div class="top">
+        <div><div class="greet">Dzień dobry</div><div class="sub" style="color:rgba(255,255,255,.55)">Poniedziałek, 7 grudnia</div></div>
+        <div class="clock" style="color:rgba(255,255,255,.55);font-size:30px">8:25</div>
+      </div>
+      <div class="night-sum">
+        <div class="h">${moonSVG(PHASE, 6, 'rgba(255,255,255,.6)')} Twoja noc</div>
+        <div class="big">21:04 → 6:52 · 9 h 48 min</div>
+        <div class="chips">
+          <span class="chip good">✓ Nikt nie otwierał drzwi</span>
+          <span class="chip cold">min −1,8° o 22:00</span>
+          <span class="chip cold">❄︎ śnieg ok. 1:00</span>
+          <span class="chip amber">poręcz świeciła całą noc · 0,04 kWh</span>
+        </div>
+      </div>
+      <div class="rest">…dalej zwykły briefing: pogoda, osoby, kalendarz, przypomnienia</div>
+    </div>
+  </div>`;
+  buildSky(stage.querySelector('#skyhost'), hm(32, 25), { morning: true });
+}
+
+function renderBand() {
+  stage.innerHTML = `<div class="band">${moonSVG(PHASE < .03 || PHASE > .97 ? .25 : PHASE, 8, 'rgba(222,218,255,.85)')}Dom śpi od 21:04
+    <span class="r"><span>−1,8°</span><span>☀︎ 7:48</span><span class="w">● 2 włączone</span></span></div>`;
+}
+
+/* ───────────────── kontrolki ───────────────── */
+const slider = document.getElementById('t');
+function setState(s) {
+  cur = s; const S = STATES[s];
+  tmin = S.t; dev = { tv: S.tv, porecz: S.porecz, door: S.door };
+  slider.value = (tmin - SLEEP) / (RESET - SLEEP) * 100;
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  render();
+}
+document.querySelectorAll('#seg button').forEach(b => b.onclick = () => setState(b.dataset.s));
+slider.oninput = () => { tmin = SLEEP + slider.value / 100 * (RESET - SLEEP); render(); };
+setState('evening');
+</script>
+</body>
+</html>
