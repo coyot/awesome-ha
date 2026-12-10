@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prognozy — 5 × godzinowa, 5 × 5 dni</title>
+<style>
+  :root { --f: -apple-system, system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #05080f; color: #fff; font-family: var(--f); }
+  .page { max-width: 440px; margin: 0 auto; padding: 18px 12px 80px; }
+  h1 { font-size: 18px; margin: 4px 4px 2px; }
+  .sub { font-size: 12px; color: rgba(255,255,255,.45); margin: 0 4px 18px; line-height: 1.5; }
+  .sec { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #5AC8FA; margin: 34px 4px 6px; }
+  .opt { margin: 22px 0 0; }
+  .opt-h { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 8px; }
+  .opt-h b { font-size: 13px; background: #1A2540; color: #5AC8FA; padding: 3px 8px; border-radius: 99px; }
+  .opt-h span { font-size: 13px; font-weight: 600; }
+  .opt-d { font-size: 11.5px; color: rgba(255,255,255,.45); margin: -2px 4px 10px; line-height: 1.45; }
+  .card { background: linear-gradient(150deg,#0b1120 0%,#0d1828 100%); border: 1px solid rgba(255,255,255,.08); border-radius: 20px; overflow: hidden; position: relative; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .muted { color: rgba(255,255,255,.4); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.06); color: rgba(255,255,255,.7); white-space: nowrap; }
+  .fade-r { position: absolute; top: 0; right: 0; bottom: 0; width: 28px; background: linear-gradient(to right, transparent, #0d1828); pointer-events: none; }
+  @keyframes fall { from { transform: translateY(-10px); opacity: 0 } 20% { opacity: .9 } to { transform: translateY(120px); opacity: 0 } }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(90,200,250,.0) } 50% { box-shadow: 0 0 0 4px rgba(90,200,250,.18) } }
+  @keyframes blink { 50% { opacity: .3 } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Prognozy — propozycje</h1>
+  <div class="sub">Dane przykładowe: Poznań, czw 10 gru, 14:00. Zima, wieczorem śnieg, noc z mrozem.<br>
+  Każda godzinowa przewija się palcem / kółkiem (shift+scroll) i zaczyna się od „teraz”.</div>
+
+  <div class="sec">Prognoza godzinowa</div>
+  <div id="hourly"></div>
+
+  <div class="sec">Prognoza 5 dni</div>
+  <div id="daily"></div>
+</div>
+
+<script>
+// ═════════════════════════ DANE PRZYKŁADOWE ═════════════════════════
+const NOW = new Date(2026, 11, 10, 14, 0);
+const SUNRISE = 7.8, SUNSET = 15.6;            // godz. dziesiętne
+const condAt = h => {                           // h = godziny od teraz
+  if (h < 2) return 'partlycloudy';
+  if (h < 4) return 'cloudy';
+  if (h < 11) return 'snowy';
+  if (h < 14) return 'cloudy';
+  if (h < 24) return 'clear-night';
+  if (h < 30) return 'sunny';
+  if (h < 36) return 'partlycloudy';
+  return 'cloudy';
+};
+const HOURLY = Array.from({ length: 48 }, (_, i) => {
+  const d = new Date(NOW.getTime() + i * 3600e3);
+  const hod = d.getHours();
+  const base = 1.5 - i * 0.12 + 3.2 * Math.sin((hod - 9) / 24 * 2 * Math.PI);
+  const cond = condAt(i);
+  const temperature = Math.round((base + (i > 22 ? 1.2 : 0)) * 10) / 10;
+  const precipitation = cond === 'snowy' ? [0.2,0.6,1.1,1.4,0.9,0.5,0.2][i - 4] ?? 0.1 : 0;
+  const precipitation_probability = cond === 'snowy' ? 70 + (i % 3) * 8 : cond === 'cloudy' ? 25 : 5;
+  const wind_speed = Math.round(12 + 10 * Math.sin(i / 6) + (cond === 'snowy' ? 8 : 0));
+  const wind_gust = wind_speed + 9 + (cond === 'snowy' ? 10 : 0);
+  return { datetime: d, condition: cond, temperature, precipitation, precipitation_probability, wind_speed, wind_gust, wind_bearing: 240 + i * 2 };
+});
+const DAILY = [
+  { datetime: new Date(2026,11,10), condition: 'snowy',        temperature: 3,  templow: -2, precipitation: 4.9, precipitation_probability: 85, wind_speed: 24, wind_bearing: 250 },
+  { datetime: new Date(2026,11,11), condition: 'sunny',        temperature: 1,  templow: -7, precipitation: 0,   precipitation_probability: 5,  wind_speed: 9,  wind_bearing: 300 },
+  { datetime: new Date(2026,11,12), condition: 'partlycloudy', temperature: 2,  templow: -5, precipitation: 0,   precipitation_probability: 15, wind_speed: 12, wind_bearing: 220 },
+  { datetime: new Date(2026,11,13), condition: 'rainy',        temperature: 6,  templow: 1,  precipitation: 7.2, precipitation_probability: 90, wind_speed: 38, wind_bearing: 230 },
+  { datetime: new Date(2026,11,14), condition: 'cloudy',       temperature: 4,  templow: 0,  precipitation: 0.4, precipitation_probability: 35, wind_speed: 18, wind_bearing: 260 },
+];
+
+// ═════════════════════════ WSPÓLNE ═════════════════════════
+const DAYS = ['Niedz','Pon','Wt','Śr','Czw','Pt','Sob'];
+const DAYS_L = ['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const MON = ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
+const WX = { sunny:'Słonecznie','clear-night':'Bezchmurnie',partlycloudy:'Przejaśnienia',cloudy:'Pochmurno',rainy:'Deszcz',pouring:'Ulewa',snowy:'Śnieg','snowy-rainy':'Deszcz ze śniegiem',lightning:'Burza',fog:'Mgła',windy:'Wietrznie' };
+const hh = d => String(d.getHours()).padStart(2,'0');
+const dayLabel = (d) => { const t = new Date(NOW); t.setHours(0,0,0,0); const x = new Date(d); x.setHours(0,0,0,0); const diff = Math.round((x - t) / 864e5); return diff === 0 ? 'Dziś' : diff === 1 ? 'Jutro' : DAYS[x.getDay()]; };
+const isNight = d => { const h = d.getHours() + d.getMinutes()/60; return h < SUNRISE || h >= SUNSET; };
+
+// Jedna skala kolorów temperatury dla całego widoku (spójna z kartą „Teraz”)
+function tc(t) {
+  if (t == null) return '#888';
+  if (t <= -10) return '#9F7AEA';
+  if (t <= -5)  return '#7C8CF8';
+  if (t <= 0)   return '#5AA8FF';
+  if (t <= 5)   return '#5AC8FA';
+  if (t <= 10)  return '#48D1B5';
+  if (t <= 15)  return '#5ED47A';
+  if (t <= 20)  return '#C6E05A';
+  if (t <= 25)  return '#F5C842';
+  if (t <= 30)  return '#FF9F0A';
+  return '#FF453A';
+}
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1),16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
+
+// Ikony SVG (viewBox -10..10)
+function ico(c, size = 22, night = false) {
+  const S = '#FFC940', CL = '#8796B4', CLD = '#5E6B85', R = '#5AB0FF', SN = '#DDF2FF', M = '#D8E4FA';
+  const sun = (r=4.2) => `<circle r="${r}" fill="${S}"/>` + [0,45,90,135,180,225,270,315].map(a => { a*=Math.PI/180; return `<line x1="${(Math.cos(a)*6).toFixed(1)}" y1="${(Math.sin(a)*6).toFixed(1)}" x2="${(Math.cos(a)*8.3).toFixed(1)}" y2="${(Math.sin(a)*8.3).toFixed(1)}" stroke="${S}" stroke-width="1.6" stroke-linecap="round"/>`; }).join('');
+  const moon = `<path d="M1-7.5a7.5 7.5 0 1 0 6.5 10.5A6 6 0 0 1 1-7.5z" fill="${M}"/>`;
+  const cloud = (col = CL, dy = 0) => `<g transform="translate(0 ${dy})"><circle cx="-3" cy="0" r="4" fill="${col}"/><circle cx="2" cy="-2" r="5" fill="${col}"/><rect x="-7" y="0" width="14" height="5" rx="2.5" fill="${col}"/></g>`;
+  let g;
+  switch (c) {
+    case 'sunny': g = sun(); break;
+    case 'clear-night': g = moon; break;
+    case 'partlycloudy': g = `<g transform="translate(-3 -3) scale(.75)">${night ? moon : sun()}</g>` + cloud(CL, 3); break;
+    case 'cloudy': g = `<g transform="translate(3 -3) scale(.7)">${cloud(CLD)}</g>` + cloud(CL, 2); break;
+    case 'rainy': case 'pouring': g = cloud(CL, -2) + [-4,0,4].map(x => `<line x1="${x}" y1="5.5" x2="${x-1.5}" y2="9.5" stroke="${R}" stroke-width="1.6" stroke-linecap="round"/>`).join(''); break;
+    case 'snowy': case 'snowy-rainy': g = cloud(CL, -2) + [-4,0,4].map((x,i) => `<circle cx="${x}" cy="${i===1?8.5:7}" r="1.4" fill="${SN}"/>`).join(''); break;
+    default: g = cloud(CL);
+  }
+  return `<svg width="${size}" height="${size}" viewBox="-10 -10 20 20" style="display:block;overflow:visible">${g}</svg>`;
+}
+const arrow = (deg, col = 'rgba(255,255,255,.55)', s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" style="transform:rotate(${deg+180}deg);display:inline-block;vertical-align:-2px"><polygon points="8,1 4,13 8,10 12,13" fill="${col}"/></svg>`;
+const smooth = pts => pts.reduce((d, p, i) => { if (!i) return `M${p[0]} ${p[1]}`; const q = pts[i-1], mx = (q[0]+p[0])/2; return d + ` C${mx} ${q[1]},${mx} ${p[1]},${p[0]} ${p[1]}`; }, '');
+
+function opt(target, code, title, desc, html) {
+  document.getElementById(target).insertAdjacentHTML('beforeend',
+    `<div class="opt"><div class="opt-h"><b>${code}</b><span>${title}</span></div><div class="opt-d">${desc}</div>${html}</div>`);
+}
+
+// Kluczowe zdarzenia w 48h (dla wariantów „z zębem”)
+function events(hours) {
+  const ev = [];
+  const snowStart = hours.findIndex(h => h.precipitation > 0);
+  if (snowStart >= 0) {
+    let end = snowStart; while (end < hours.length && hours[end].precipitation > 0) end++;
+    const sum = hours.slice(snowStart, end).reduce((a, h) => a + h.precipitation, 0);
+    ev.push({ i: snowStart, kind: 'snow', icon: '❄', col: '#DDF2FF', txt: `Śnieg ${hh(hours[snowStart].datetime)}–${hh(hours[end].datetime)}`, sub: `≈ ${Math.round(sum * 1.0)} cm świeżego` });
+  }
+  const minI = hours.slice(0, 30).reduce((m, h, i, a) => h.temperature < a[m].temperature ? i : m, 0);
+  ev.push({ i: minI, kind: 'frost', icon: '↓', col: tc(hours[minI].temperature), txt: `Minimum ${Math.round(hours[minI].temperature)}° o ${hh(hours[minI].datetime)}`, sub: 'ślisko rano — podjazd' });
+  const gI = hours.reduce((m, h, i, a) => h.wind_gust > a[m].wind_gust ? i : m, 0);
+  ev.push({ i: gI, kind: 'wind', icon: '≋', col: '#A0B4D0', txt: `Porywy ${hours[gI].wind_gust} km/h`, sub: `${dayLabel(hours[gI].datetime).toLowerCase()} ${hh(hours[gI].datetime)}:00` });
+  const sunI = hours.findIndex((h, i) => i > 14 && h.condition === 'sunny');
+  if (sunI >= 0) ev.push({ i: sunI, kind: 'sun', icon: '☀', col: '#FFC940', txt: `Słońce od ${hh(hours[sunI].datetime)}`, sub: 'jutro przed południem' });
+  return ev.sort((a, b) => a.i - b.i);
+}
+
+// ═══════════════════════════ GODZINOWE ═══════════════════════════
+
+// H1 — Taśma z krzywą (naprawiona wersja obecnej: SVG w px, scroll-snap, separatory dni)
+(() => {
+  const H = HOURLY, W = 52, n = H.length;
+  const ts = H.map(h => h.temperature), mn = Math.min(...ts), mx = Math.max(...ts);
+  const y = t => 14 + (1 - (t - mn) / (mx - mn || 1)) * 34;
+  const pts = H.map((h, i) => [i * W + W/2, y(h.temperature)]);
+  const maxP = Math.max(...H.map(h => h.precipitation), .1);
+  const stops = H.map((h, i) => `<stop offset="${(i/(n-1)*100).toFixed(1)}%" stop-color="${tc(h.temperature)}"/>`).join('');
+  let bands = '', cols = '';
+  H.forEach((h, i) => {
+    if (isNight(h.datetime)) bands += `<rect x="${i*W}" y="0" width="${W}" height="100%" fill="rgba(0,0,0,.22)"/>`;
+  });
+  H.forEach((h, i) => {
+    const now = i === 0, newDay = h.datetime.getHours() === 0;
+    cols += `<div style="width:${W}px;flex:0 0 ${W}px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px;position:relative;${newDay ? 'border-left:1px dashed rgba(255,255,255,.18);' : ''}">
+      ${newDay ? `<div style="position:absolute;top:-1px;left:4px;font-size:9px;font-weight:800;letter-spacing:.08em;color:#5AC8FA;text-transform:uppercase">${dayLabel(h.datetime)}</div>` : ''}
+      <div style="font-size:11px;font-weight:${now?800:500};color:${now?'#fff':'rgba(255,255,255,.45)'};margin-top:6px">${now ? 'Teraz' : hh(h.datetime)}</div>
+      ${ico(h.condition, 24, isNight(h.datetime))}
+      <div style="height:13px;font-size:10px;font-weight:700;color:${h.precipitation_probability>=40?'#5AC8FA':'transparent'}">${h.precipitation_probability}%</div>
+      <div style="font-size:15px;font-weight:700;color:${tc(h.temperature)}">${Math.round(h.temperature)}°</div>
+    </div>`;
+  });
+  const curve = smooth(pts);
+  const svg = `<svg width="${n*W}" height="80" style="display:block">
+    <defs><linearGradient id="h1g" x1="0" x2="1">${stops}</linearGradient>
+    <linearGradient id="h1f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5AC8FA" stop-opacity=".22"/><stop offset="1" stop-color="#5AC8FA" stop-opacity="0"/></linearGradient></defs>
+    ${bands}
+    <path d="${curve} L${pts[n-1][0]} 60 L${pts[0][0]} 60Z" fill="url(#h1f)"/>
+    <path d="${curve}" stroke="url(#h1g)" stroke-width="2.5" fill="none"/>
+    <circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="4" fill="#fff"/>
+    ${H.map((h, i) => h.precipitation ? `<rect x="${i*W+W/2-9}" y="${78 - h.precipitation/maxP*16}" width="18" height="${h.precipitation/maxP*16}" rx="3" fill="#DDF2FF" opacity=".7"/>` : '').join('')}
+  </svg>`;
+  opt('hourly', 'H1', 'Taśma 48 h z krzywą', 'Ewolucja obecnej karty, ale naprawiona: stała szerokość 52 px/h (to dlatego dziś się nie przesuwa — SVG ma width:100% i ściska się do ekranu). Snap do godzin, noc przyciemniona, separator „Jutro”, prawdopodobieństwo opadu tylko gdy ≥40%.',
+    `<div class="card"><div class="scroll" style="padding:6px 0 10px"><div style="width:${n*W}px"><div style="display:flex">${cols}</div>${svg}</div></div><div class="fade-r"></div></div>`);
+})();
+
+// H2 — Meteogram (wykres ciągły, sticky oś, wiatr i śnieg na osobnych pasach)
+(() => {
+  const H = HOURLY, W = 26, n = H.length, PH = 120;
+  const ts = H.map(h => h.temperature), mn = Math.floor(Math.min(...ts)) - 1, mx = Math.ceil(Math.max(...ts)) + 1;
+  const y = t => 26 + (1 - (t - mn) / (mx - mn)) * (PH - 40);
+  const pts = H.map((h, i) => [i * W + W/2, y(h.temperature)]);
+  const zeroY = y(0);
+  let g = '';
+  H.forEach((h, i) => { if (isNight(h.datetime)) g += `<rect x="${i*W}" y="0" width="${W}" height="${PH+70}" fill="rgba(0,0,0,.28)"/>`; });
+  H.forEach((h, i) => { if (h.datetime.getHours() === 0) g += `<line x1="${i*W}" x2="${i*W}" y1="0" y2="${PH+70}" stroke="rgba(255,255,255,.18)"/><text x="${i*W+5}" y="12" font-size="10" font-weight="800" fill="#5AC8FA">${dayLabel(h.datetime).toUpperCase()} ${h.datetime.getDate()}.${h.datetime.getMonth()+1}</text>`; });
+  g += `<line x1="0" x2="${n*W}" y1="${zeroY}" y2="${zeroY}" stroke="rgba(90,170,255,.45)" stroke-dasharray="3 4"/>`;
+  // pod zerem — niebieskie wypełnienie, nad zerem — ciepłe
+  const curve = smooth(pts);
+  g += `<clipPath id="h2a"><rect x="0" y="0" width="${n*W}" height="${zeroY}"/></clipPath><clipPath id="h2b"><rect x="0" y="${zeroY}" width="${n*W}" height="200"/></clipPath>`;
+  g += `<path d="${curve} L${pts[n-1][0]} ${zeroY} L${pts[0][0]} ${zeroY}Z" fill="rgba(94,212,122,.22)" clip-path="url(#h2a)"/>`;
+  g += `<path d="${curve} L${pts[n-1][0]} ${zeroY} L${pts[0][0]} ${zeroY}Z" fill="rgba(90,168,255,.28)" clip-path="url(#h2b)"/>`;
+  g += `<path d="${curve}" stroke="#fff" stroke-width="2" fill="none"/>`;
+  H.forEach((h, i) => {
+    const x = i*W + W/2;
+    if (i % 3 === 0) g += `<g transform="translate(${x} ${pts[i][1]-14})"><foreignObject x="-9" y="-9" width="18" height="18">${ico(h.condition, 18, isNight(h.datetime))}</foreignObject></g><text x="${x}" y="${pts[i][1]+16}" text-anchor="middle" font-size="10" font-weight="700" fill="${tc(h.temperature)}">${Math.round(h.temperature)}°</text>`;
+    if (h.precipitation) g += `<rect x="${x-9}" y="${PH+22 - h.precipitation*12}" width="18" height="${h.precipitation*12}" rx="2" fill="#DDF2FF" opacity=".75"/>`;
+    if (i % 2 === 0) g += `<g transform="translate(${x} ${PH+40})">${`<polygon points="0,-6 -3.5,5 0,3 3.5,5" fill="${h.wind_gust>40?'#FF9F0A':'rgba(255,255,255,.55)'}" transform="rotate(${h.wind_bearing+180})"/>`}</g><text x="${x}" y="${PH+58}" text-anchor="middle" font-size="9" fill="rgba(255,255,255,.5)">${h.wind_speed}</text>`;
+    if (i % 3 === 0) g += `<text x="${x}" y="${PH+70}" text-anchor="middle" font-size="9" fill="rgba(255,255,255,.35)">${i===0?'teraz':hh(h.datetime)}</text>`;
+  });
+  g += `<line x1="${W/2}" x2="${W/2}" y1="16" y2="${PH+64}" stroke="#fff" stroke-width="1.5" opacity=".7"/>`;
+  const axis = `<div style="position:absolute;left:0;top:0;bottom:0;width:30px;background:linear-gradient(to right,#0b1120 70%,transparent);z-index:2;font-size:9px;color:rgba(255,255,255,.4)">
+    <div style="position:absolute;top:${y(mx-1)-4}px;left:6px">${mx-1}°</div><div style="position:absolute;top:${zeroY-6}px;left:6px;color:#5AA8FF;font-weight:700">0°</div><div style="position:absolute;top:${y(mn+1)-4}px;left:6px">${mn+1}°</div>
+    <div style="position:absolute;top:${PH+8}px;left:6px">mm</div><div style="position:absolute;top:${PH+36}px;left:6px">km/h</div></div>`;
+  opt('hourly', 'H2', 'Meteogram', 'Jak na meteo.pl/Yr, ale po naszemu: krzywa z linią 0°C (pod nią niebiesko — mróz widać od razu), noc jako ciemne pasy, osobny pas śniegu i pas wiatru (strzałki na pomarańczowo przy porywach >40 km/h). Sticky oś po lewej. Gęsto, 48 h na ~2 ekranach.',
+    `<div class="card" style="padding:8px 0"><div style="position:relative">${axis}<div class="scroll" style="padding-left:30px"><svg width="${n*W}" height="${PH+76}" style="display:block">${g}</svg></div></div></div>`);
+})();
+
+// H3 — Najpierw zdarzenia, potem taśma
+(() => {
+  const H = HOURLY, W = 46;
+  const ev = events(H);
+  const headline = `<div style="padding:14px 16px 4px">
+    <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#DDF2FF;display:flex;align-items:center;gap:6px"><span style="width:6px;height:6px;border-radius:50%;background:#DDF2FF;animation:blink 1.4s infinite"></span>Za 4 h zacznie padać śnieg</div>
+    <div style="font-size:20px;font-weight:700;line-height:1.2;margin-top:6px">Wieczorem śnieżyca, w nocy <span style="color:${tc(-7)}">mróz −7°</span>.<br><span style="color:rgba(255,255,255,.55);font-weight:500;font-size:15px">Jutro rano słońce i ślisko.</span></div>
+  </div>`;
+  const evs = `<div class="scroll" style="display:flex;gap:8px;padding:10px 16px 12px">${ev.map(e => `
+    <div style="flex:0 0 auto;scroll-snap-align:start;background:${rgba(e.col,.08)};border:1px solid ${rgba(e.col,.25)};border-radius:12px;padding:8px 10px;min-width:122px">
+      <div style="font-size:15px;color:${e.col}">${e.icon} <span style="font-size:12px;font-weight:700;color:#fff">${e.txt}</span></div>
+      <div style="font-size:10.5px;color:rgba(255,255,255,.45);margin-top:3px">${e.sub}</div></div>`).join('')}</div>`;
+  const marks = new Set(ev.map(e => e.i));
+  const strip = `<div class="scroll" style="border-top:.5px solid rgba(255,255,255,.07)"><div style="display:flex;padding:10px 6px 12px">${H.slice(0, 36).map((h, i) => `
+    <div style="flex:0 0 ${W}px;scroll-snap-align:start;text-align:center;position:relative">
+      ${marks.has(i) ? `<div style="position:absolute;top:-10px;left:50%;width:2px;height:6px;margin-left:-1px;background:#fff;border-radius:2px"></div>` : ''}
+      <div style="font-size:10px;color:${i?'rgba(255,255,255,.4)':'#fff'};font-weight:${i?500:800}">${i?hh(h.datetime):'Teraz'}</div>
+      <div style="display:flex;justify-content:center;margin:6px 0">${ico(h.condition, 20, isNight(h.datetime))}</div>
+      <div style="font-size:13px;font-weight:700;color:${tc(h.temperature)}">${Math.round(h.temperature)}°</div>
+      <div style="height:3px;margin:6px 6px 0;border-radius:2px;background:${h.precipitation?'#DDF2FF':'transparent'};opacity:${Math.min(1,h.precipitation+.2)}"></div>
+    </div>`).join('')}</div></div>`;
+  opt('hourly', 'H3', 'Najpierw to, co ważne', 'Karta mówi zdaniem, co się wydarzy (śnieg za 4 h, mróz w nocy), potem przewijane „zdarzenia” (śnieg, minimum, porywy, słońce), na dole lekka taśma z kreskami tam, gdzie zdarzenie. Zęby: tekst generowany z danych, a nie tylko liczby.',
+    `<div class="card" style="background:linear-gradient(160deg,#16233d 0%,#0b1120 60%)">${headline}${evs}${strip}</div>`);
+})();
+
+// H4 — Mapa ciepła (wiersze: temperatura / opad / wiatr / niebo)
+(() => {
+  const H = HOURLY, W = 22;
+  const cell = (bg, txt = '', col = '#fff') => `<div style="flex:0 0 ${W}px;height:26px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;color:${col};border-right:1px solid #0b1120">${txt}</div>`;
+  const row = (fn) => `<div style="display:flex">${H.map(fn).join('')}</div>`;
+  const hours = `<div style="display:flex">${H.map((h, i) => `<div style="flex:0 0 ${W}px;text-align:center;font-size:9px;color:${h.datetime.getHours()===0?'#5AC8FA':'rgba(255,255,255,.4)'};font-weight:${h.datetime.getHours()===0?800:500};height:16px;${h.datetime.getHours()===0?'border-left:1px solid #5AC8FA;':''}">${i===0?'●':h.datetime.getHours()%3===0?hh(h.datetime):''}</div>`).join('')}</div>`;
+  const temp = row(h => cell(rgba(tc(h.temperature), .78), Math.round(h.temperature), '#08101e'));
+  const prec = row(h => cell(h.precipitation ? `rgba(221,242,255,${.15 + h.precipitation/1.6*.75})` : 'rgba(255,255,255,.03)', h.precipitation >= .5 ? h.precipitation.toFixed(1).replace('.0','') : '', '#08101e'));
+  const wind = row(h => cell(h.wind_gust > 40 ? 'rgba(255,159,10,.55)' : `rgba(160,180,208,${.08 + h.wind_speed/40*.4})`, h.wind_speed));
+  const sky = row(h => cell(isNight(h.datetime) ? '#0a0f1c' : h.condition === 'sunny' ? 'rgba(255,201,64,.55)' : h.condition === 'partlycloudy' ? 'rgba(255,201,64,.22)' : 'rgba(135,150,180,.35)', ''));
+  const labels = ['', '°C', 'mm', 'km/h', 'niebo'];
+  opt('hourly', 'H4', 'Mapa ciepła', 'Dla nerda: 4 wiersze kolorowych komórek, 48 h na jednej szerokości przewijania, bez ozdobników. Wzory widać z daleka: niebieska plama mrozu, biały blok śniegu, pomarańczowe porywy. Najbardziej „informacyjna” z całej piątki.',
+    `<div class="card" style="padding:10px 0 12px;display:flex">
+      <div style="flex:0 0 40px;font-size:9px;color:rgba(255,255,255,.45);text-align:right;padding-right:6px">${labels.map((l, i) => `<div style="height:${i?26:16}px;line-height:${i?26:16}px">${l}</div>`).join('')}</div>
+      <div class="scroll" style="flex:1;border-radius:8px">${hours}${temp}${prec}${wind}${sky}</div></div>`);
+})();
+
+// H5 — Kafle z kolorem nieba (żywe, pasują do animowanej karty „Teraz”)
+(() => {
+  const H = HOURLY.slice(0, 30);
+  const sky = h => {
+    const x = h.datetime.getHours() + .5;
+    if (Math.abs(x - SUNSET) < 1) return 'linear-gradient(180deg,#3b2a5a,#c2603a)';
+    if (Math.abs(x - SUNRISE) < 1) return 'linear-gradient(180deg,#2a3a6a,#e09a5a)';
+    if (isNight(h.datetime)) return h.condition === 'clear-night' ? 'linear-gradient(180deg,#060b1a,#101a36)' : 'linear-gradient(180deg,#121826,#1d2433)';
+    if (h.condition === 'sunny') return 'linear-gradient(180deg,#2f7fd6,#79b8f0)';
+    if (h.condition === 'partlycloudy') return 'linear-gradient(180deg,#3e6a9a,#8aa4c0)';
+    return 'linear-gradient(180deg,#4a5568,#6b7586)';
+  };
+  const flakes = () => Array.from({ length: 6 }, (_, k) => `<span style="position:absolute;top:0;left:${8 + k*8}px;width:3px;height:3px;border-radius:50%;background:#fff;animation:fall ${2.2 + k*.3}s linear ${k*.4}s infinite"></span>`).join('');
+  const stars = () => Array.from({ length: 5 }, (_, k) => `<span style="position:absolute;top:${6 + (k*13)%30}px;left:${6 + (k*17)%40}px;width:1.5px;height:1.5px;border-radius:50%;background:#fff;opacity:.7;animation:blink ${1.5+k*.4}s infinite"></span>`).join('');
+  const tiles = H.map((h, i) => `<div style="flex:0 0 58px;scroll-snap-align:start;height:150px;border-radius:14px;background:${sky(h)};position:relative;overflow:hidden;padding:8px 0;text-align:center;${i===0?'outline:2px solid #fff;outline-offset:-2px;':''}">
+      ${h.condition==='snowy'?flakes():''}${h.condition==='clear-night'?stars():''}
+      <div style="font-size:10px;font-weight:700;color:rgba(255,255,255,.85);position:relative">${i?hh(h.datetime):'Teraz'}</div>
+      <div style="display:flex;justify-content:center;margin:12px 0 10px;position:relative">${ico(h.condition, 26, isNight(h.datetime))}</div>
+      <div style="font-size:18px;font-weight:800;color:#fff;position:relative;text-shadow:0 1px 6px rgba(0,0,0,.35)">${Math.round(h.temperature)}°</div>
+      <div style="position:absolute;left:0;right:0;bottom:0;height:${h.precipitation*22}px;background:rgba(221,242,255,.45)"></div>
+      ${h.datetime.getHours()===0?`<div style="position:absolute;bottom:6px;left:0;right:0;font-size:8.5px;font-weight:800;letter-spacing:.06em;color:#5AC8FA">JUTRO</div>`:''}
+    </div>`).join('');
+  opt('hourly', 'H5', 'Kafle-niebo', 'Każda godzina to mały kafel w kolorze nieba: zachód słońca na pomarańczowo, noc granatowa z gwiazdami, śnieg naprawdę pada (animacja), u dołu „zaspa” rośnie z opadem. Najbardziej emocjonalna, nawiązuje do animowanej karty „Teraz”.',
+    `<div class="card" style="padding:10px"><div class="scroll" style="display:flex;gap:6px">${tiles}</div></div>`);
+})();
+
+// ═══════════════════════════ 5 DNI ═══════════════════════════
+const D = DAILY;
+const gMin = Math.min(...D.map(d => d.templow)), gMax = Math.max(...D.map(d => d.temperature));
+
+// D1 — Kolumny z pływającymi zakresami temperatur
+(() => {
+  const PH = 120, y = t => 8 + (1 - (t - (gMin-1)) / ((gMax+1) - (gMin-1))) * PH;
+  const zero = y(0);
+  const cols = D.map((d, i) => {
+    const top = y(d.temperature), bot = y(d.templow);
+    return `<div style="flex:1;text-align:center;position:relative;${i===0?'background:rgba(255,255,255,.04);border-radius:14px;':''}padding:10px 0 8px">
+      <div style="font-size:12px;font-weight:${i?600:800};color:${i?'rgba(255,255,255,.75)':'#fff'}">${dayLabel(d.datetime)}</div>
+      <div style="font-size:9.5px;color:rgba(255,255,255,.3);margin-top:2px">${d.datetime.getDate()} ${MON[d.datetime.getMonth()]}</div>
+      <div style="display:flex;justify-content:center;margin:10px 0 4px">${ico(d.condition, 30)}</div>
+      <div style="height:14px;font-size:10px;font-weight:700;color:${d.precipitation_probability>=40?'#5AC8FA':'transparent'}">${d.precipitation_probability}%</div>
+      <div style="position:relative;height:${PH+16}px">
+        <div style="position:absolute;left:50%;top:${top}px;height:${bot-top}px;width:10px;margin-left:-5px;border-radius:6px;background:linear-gradient(${tc(d.temperature)},${tc(d.templow)})"></div>
+        <div style="position:absolute;left:0;right:0;top:${top-16}px;font-size:14px;font-weight:800;color:${tc(d.temperature)}">${d.temperature}°</div>
+        <div style="position:absolute;left:0;right:0;top:${bot+3}px;font-size:12px;font-weight:600;color:${rgba(tc(d.templow),.8)}">${d.templow}°</div>
+      </div>
+      <div style="height:28px;display:flex;align-items:flex-end;justify-content:center"><div style="width:22px;height:${Math.max(d.precipitation*3.5, d.precipitation?3:0)}px;border-radius:4px 4px 2px 2px;background:${d.condition==='snowy'?'#DDF2FF':'#5AB0FF'};opacity:.8"></div></div>
+      <div style="font-size:10px;color:${d.precipitation?'#9fd2ff':'rgba(255,255,255,.2)'};margin-top:3px">${d.precipitation ? d.precipitation.toFixed(1)+' mm' : '—'}</div>
+      <div style="font-size:10px;color:${d.wind_speed>30?'#FF9F0A':'rgba(255,255,255,.45)'};margin-top:6px">${arrow(d.wind_bearing, d.wind_speed>30?'#FF9F0A':undefined, 10)} ${d.wind_speed}</div>
+    </div>`;
+  }).join('');
+  opt('daily', 'D1', 'Pięć kolumn na wspólnej skali', 'Zamiast listy — kolumny. Pionowe pastylki min–max stoją na jednej skali, więc od razu widać, który dzień jest najzimniejszy, a który odbija (sobota +6°). Linia 0°C przecina wszystkie. Na dole słupek opadu i wiatr (pomarańczowo, gdy >30 km/h).',
+    `<div class="card" style="padding:6px"><div style="position:relative;display:flex">
+      <div style="position:absolute;left:6px;right:6px;top:${10+12+14+10+44+14+zero}px;border-top:1px dashed rgba(90,168,255,.45)"></div>${cols}</div></div>`);
+})();
+
+// D2 — Werdykt dnia
+(() => {
+  const verdict = d => {
+    if (d.condition === 'snowy') return { t: 'Śnieżyca', s: 'odśnieżanie wieczorem, rano ślisko', c: '#DDF2FF', score: 2 };
+    if (d.condition === 'rainy' && d.wind_speed > 30) return { t: 'Wichura z deszczem', s: `porywy do ${d.wind_speed+20} km/h — zabezpiecz pergolę`, c: '#FF9F0A', score: 1 };
+    if (d.templow <= -5 && d.condition === 'sunny') return { t: 'Mroźne słońce', s: `rano ${d.templow}° — sople, szyby do skrobania`, c: tc(d.templow), score: 4 };
+    if (d.condition === 'partlycloudy') return { t: 'Spokojnie', s: 'sucho, lekki mróz w nocy', c: '#5ED47A', score: 4 };
+    return { t: 'Szaro', s: 'możliwa mżawka', c: '#8796B4', score: 3 };
+  };
+  const rows = D.map((d, i) => {
+    const v = verdict(d);
+    return `<div style="display:flex;gap:12px;padding:12px 14px;${i?'border-top:.5px solid rgba(255,255,255,.06)':''};position:relative">
+      <div style="width:4px;border-radius:2px;background:${v.c};flex:0 0 4px;${i===0?'animation:pulse 2s infinite':''}"></div>
+      <div style="flex:0 0 40px">
+        <div style="font-size:13px;font-weight:800">${dayLabel(d.datetime)}</div>
+        <div style="font-size:10px;color:rgba(255,255,255,.3);margin-top:2px">${d.datetime.getDate()} ${MON[d.datetime.getMonth()]}</div>
+        <div style="margin-top:6px">${ico(d.condition, 24)}</div>
+      </div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:15px;font-weight:700;color:${v.c}">${v.t}</div>
+        <div style="font-size:11.5px;color:rgba(255,255,255,.5);margin-top:2px">${v.s}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
+          ${d.precipitation ? `<span class="chip" style="background:rgba(90,176,255,.12);color:#9fd2ff">${d.condition==='snowy'?'❄':'💧'} ${d.precipitation} mm · ${d.precipitation_probability}%</span>` : ''}
+          <span class="chip" style="${d.wind_speed>30?'background:rgba(255,159,10,.14);color:#FFB340':''}">${arrow(d.wind_bearing, d.wind_speed>30?'#FFB340':undefined, 10)} ${d.wind_speed} km/h</span>
+          ${d.templow < 0 ? `<span class="chip" style="background:${rgba(tc(d.templow),.14)};color:${tc(d.templow)}">mróz w nocy</span>` : ''}
+        </div>
+      </div>
+      <div style="text-align:right;flex:0 0 auto">
+        <div style="font-size:22px;font-weight:800;color:${tc(d.temperature)};line-height:1">${d.temperature}°</div>
+        <div style="font-size:13px;font-weight:600;color:${rgba(tc(d.templow),.8)};margin-top:4px">${d.templow}°</div>
+      </div>
+    </div>`;
+  }).join('');
+  opt('daily', 'D2', 'Werdykt dnia', 'Każdy dzień dostaje werdykt i podpowiedź „co to znaczy dla domu” (odśnieżanie, sople, pergola przy wichurze). Kolorowy pasek z lewej = charakter dnia, dziś pulsuje. Chipy tylko gdy coś istotnego. Ma najwięcej „zęba”, kosztem wysokości.',
+    `<div class="card">${rows}</div>`);
+})();
+
+// D3 — Jutro jako bohater
+(() => {
+  const t = D[1];
+  const hero = `<div style="padding:16px 16px 14px;background:radial-gradient(120% 90% at 85% 0%,rgba(255,201,64,.22),transparent 60%),linear-gradient(160deg,#16233d,#0b1120);position:relative;overflow:hidden">
+    <div style="font-size:11px;font-weight:800;letter-spacing:.1em;color:#FFC940;text-transform:uppercase">Jutro · ${DAYS_L[t.datetime.getDay()]} ${t.datetime.getDate()} ${MON[t.datetime.getMonth()]}</div>
+    <div style="display:flex;align-items:center;gap:14px;margin-top:10px">
+      ${ico(t.condition, 56)}
+      <div><div style="font-size:44px;font-weight:800;line-height:1;color:${tc(t.temperature)}">${t.temperature}°<span style="font-size:22px;color:${rgba(tc(t.templow),.85)};font-weight:600"> / ${t.templow}°</span></div>
+      <div style="font-size:14px;color:rgba(255,255,255,.7);margin-top:4px">Mroźno i słonecznie, bez opadów</div></div>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:12px">
+      <span class="chip">☀ 7:52–15:41</span><span class="chip">${arrow(t.wind_bearing,undefined,10)} ${t.wind_speed} km/h</span><span class="chip" style="color:${tc(t.templow)};background:${rgba(tc(t.templow),.14)}">rano ${t.templow}°</span>
+    </div></div>`;
+  const others = [D[0], ...D.slice(2)];
+  const tiles = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,.06)">${others.map(d => `
+    <div style="background:#0c1524;padding:10px 4px;text-align:center;${d===D[0]?'opacity:.55':''}">
+      <div style="font-size:11px;font-weight:700">${dayLabel(d.datetime)}</div>
+      <div style="display:flex;justify-content:center;margin:6px 0">${ico(d.condition, 22)}</div>
+      <div style="font-size:14px;font-weight:800;color:${tc(d.temperature)}">${d.temperature}°</div>
+      <div style="font-size:11px;color:${rgba(tc(d.templow),.8)}">${d.templow}°</div>
+      <div style="font-size:9.5px;color:${d.precipitation?'#9fd2ff':'transparent'};margin-top:3px">${d.precipitation} mm</div>
+    </div>`).join('')}</div>`;
+  opt('daily', 'D3', 'Jutro na pierwszym planie', 'Asymetrycznie: „jutro” to bohater (wielka temperatura, opis, wschód/zachód, poranny mróz), reszta to 4 małe kafelki. Po 18:00 dziś przygasa. Odpowiada na pytanie, które naprawdę zadajesz wieczorem.',
+    `<div class="card">${hero}${tiles}</div>`);
+})();
+
+// D4 — Wstęga 5-dniowa (ciągła, jak meteogram z H2)
+(() => {
+  const W = 400, PH = 110, step = W / 5;
+  const y = t => 30 + (1 - (t - (gMin-2)) / ((gMax+2) - (gMin-2))) * (PH - 30);
+  // dzień: max ~14:00, noc: min ~06:00 następnego dnia
+  const hi = D.map((d, i) => [i*step + step*0.58, y(d.temperature)]);
+  const lo = D.map((d, i) => [i*step + step*0.25, y(d.templow)]);
+  const line = [];
+  D.forEach((d, i) => { line.push(lo[i]); line.push(hi[i]); });
+  const path = smooth(line);
+  let g = `<defs><linearGradient id="d4g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5C842"/><stop offset=".45" stop-color="#5AC8FA"/><stop offset="1" stop-color="#7C8CF8"/></linearGradient>
+    <linearGradient id="d4f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5AC8FA" stop-opacity=".25"/><stop offset="1" stop-color="#5AC8FA" stop-opacity="0"/></linearGradient></defs>`;
+  D.forEach((d, i) => { g += `<rect x="${i*step}" y="22" width="${step*0.4}" height="${PH-22}" fill="rgba(0,0,0,.25)"/>`; if (i) g += `<line x1="${i*step}" x2="${i*step}" y1="0" y2="${PH+40}" stroke="rgba(255,255,255,.08)"/>`; });
+  g += `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="rgba(90,168,255,.5)" stroke-dasharray="3 4"/><text x="${W-4}" y="${y(0)-4}" text-anchor="end" font-size="9" fill="#5AA8FF">0°</text>`;
+  g += `<path d="${path} L${line[line.length-1][0]} ${PH} L${line[0][0]} ${PH}Z" fill="url(#d4f)"/><path d="${path}" stroke="url(#d4g)" stroke-width="2.5" fill="none"/>`;
+  D.forEach((d, i) => {
+    g += `<circle cx="${hi[i][0]}" cy="${hi[i][1]}" r="3" fill="${tc(d.temperature)}"/><text x="${hi[i][0]}" y="${hi[i][1]-8}" text-anchor="middle" font-size="12" font-weight="800" fill="${tc(d.temperature)}">${d.temperature}°</text>`;
+    g += `<circle cx="${lo[i][0]}" cy="${lo[i][1]}" r="2.5" fill="${tc(d.templow)}"/><text x="${lo[i][0]}" y="${lo[i][1]+15}" text-anchor="middle" font-size="10" font-weight="600" fill="${rgba(tc(d.templow),.85)}">${d.templow}°</text>`;
+    if (d.precipitation) g += `<rect x="${i*step+step*.15}" y="${PH+22-d.precipitation*2.2}" width="${step*.7}" height="${d.precipitation*2.2}" rx="3" fill="${d.condition==='snowy'?'#DDF2FF':'#5AB0FF'}" opacity=".55"/><text x="${i*step+step/2}" y="${PH+34}" text-anchor="middle" font-size="9.5" fill="#9fd2ff">${d.precipitation} mm</text>`;
+  });
+  const head = `<div style="display:flex">${D.map((d,i) => `<div style="flex:1;text-align:center;padding-top:10px"><div style="font-size:12px;font-weight:${i?600:800};color:${i?'rgba(255,255,255,.75)':'#fff'}">${dayLabel(d.datetime)}</div><div style="display:flex;justify-content:center;margin-top:6px">${ico(d.condition, 24)}</div></div>`).join('')}</div>`;
+  const foot = `<div style="display:flex;padding:2px 0 10px">${D.map(d => `<div style="flex:1;text-align:center;font-size:10px;color:${d.wind_speed>30?'#FF9F0A':'rgba(255,255,255,.45)'}">${arrow(d.wind_bearing, d.wind_speed>30?'#FF9F0A':undefined, 10)} ${d.wind_speed}</div>`).join('')}</div>`;
+  opt('daily', 'D4', 'Wstęga dzień–noc', 'Jedna ciągła linia przez 5 dni: dołki to noce (ciemne pasy), szczyty to popołudnia. Widać rytm i trend (ochłodzenie → odwilż w sobotę), a nie 5 oderwanych wierszy. Ten sam język co H1/H2, więc obie karty wyglądają jak para.',
+    `<div class="card">${head}<svg viewBox="0 0 ${W} ${PH+40}" width="100%" style="display:block">${g}</svg>${foot}</div>`);
+})();
+
+// D5 — Kafle-nastroje (tło = pogoda dnia)
+(() => {
+  const bg = c => ({
+    snowy: 'linear-gradient(165deg,#3a4c6b,#1a2438)',
+    sunny: 'linear-gradient(165deg,#2b6cb0,#173a66)',
+    partlycloudy: 'linear-gradient(165deg,#355a86,#1b2a44)',
+    rainy: 'linear-gradient(165deg,#28344a,#121a28)',
+    cloudy: 'linear-gradient(165deg,#3b4352,#1a1f2a)',
+  })[c] || '#1a2438';
+  const fx = c => c === 'snowy'
+    ? Array.from({ length: 10 }, (_, k) => `<span style="position:absolute;top:0;left:${(k*23)%100}%;width:3px;height:3px;border-radius:50%;background:#fff;animation:fall ${2+k%4*.5}s linear ${k*.3}s infinite"></span>`).join('')
+    : c === 'rainy'
+    ? Array.from({ length: 12 }, (_, k) => `<span style="position:absolute;top:0;left:${(k*19)%100}%;width:1px;height:9px;background:rgba(160,200,255,.6);transform:rotate(15deg);animation:fall ${.9+k%3*.2}s linear ${k*.15}s infinite"></span>`).join('')
+    : c === 'sunny' ? `<div style="position:absolute;top:-30px;right:-30px;width:110px;height:110px;border-radius:50%;background:radial-gradient(rgba(255,201,64,.45),transparent 65%)"></div>` : '';
+  const big = D.slice(0, 2), small = D.slice(2);
+  const tile = (d, isBig) => `<div style="position:relative;overflow:hidden;border-radius:16px;background:${bg(d.condition)};padding:${isBig?'12px 12px 10px':'10px 8px'};min-height:${isBig?150:118}px;border:1px solid rgba(255,255,255,.08)">
+    ${fx(d.condition)}
+    <div style="position:relative">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><div style="font-size:${isBig?14:12}px;font-weight:800">${dayLabel(d.datetime)}</div><div style="font-size:10px;color:rgba(255,255,255,.5)">${WX[d.condition]}</div></div>
+        ${ico(d.condition, isBig?32:22)}
+      </div>
+      <div style="font-size:${isBig?40:26}px;font-weight:800;line-height:1;margin-top:${isBig?16:12}px;color:#fff">${d.temperature}°<span style="font-size:${isBig?18:13}px;font-weight:600;color:rgba(255,255,255,.55)"> ${d.templow}°</span></div>
+      <div style="height:4px;border-radius:2px;margin-top:8px;background:rgba(255,255,255,.12);position:relative"><div style="position:absolute;left:${(d.templow-gMin)/(gMax-gMin)*100}%;right:${(1-(d.temperature-gMin)/(gMax-gMin))*100}%;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,${tc(d.templow)},${tc(d.temperature)})"></div></div>
+      <div style="font-size:10px;margin-top:7px;color:${d.precipitation?'#cfe8ff':'rgba(255,255,255,.4)'}">${d.precipitation ? `${d.precipitation} mm · ${d.precipitation_probability}%` : 'sucho'} · ${arrow(d.wind_bearing, d.wind_speed>30?'#FFB340':undefined, 9)} ${d.wind_speed}</div>
+    </div></div>`;
+  opt('daily', 'D5', 'Kafle-nastroje', 'Dziś i jutro duże, kolejne 3 dni mniejsze. Tło każdego kafla = charakter dnia (śnieg pada, deszcz siecze, słońce świeci w rogu). Najbliżej animowanej karty „Teraz” — wygląda jak jej rodzina.',
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${big.map(d => tile(d, true)).join('')}</div>
+     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px">${small.map(d => tile(d, false)).join('')}</div>`);
+})();
+</script>
+</body>
+</html>

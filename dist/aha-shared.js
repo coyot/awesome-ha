@@ -74,6 +74,33 @@ window.AHA.TEMP_PROFILES = {
   outdoor: { min: -20, max: 40, frost: 0,  cold: 5,  warm: 28, hot: 35 },
 };
 
+// ── Jedna skala kolorów temperatury (°C) — wszystkie karty pogodowe ─────────
+//   tempColor: kolor akcentu (kapsuły, wykresy, poświaty) — zawsze #RRGGBB,
+//   tempTint:  jasny odcień do tekstu na kolorowym tle (niebo, gradienty).
+//   Progi do apexcharts color_threshold: AHA.TEMP_STOPS.
+window.AHA.TEMP_STOPS = [
+  [-20, '#B79CFF'], [-10, '#7FA6FF'], [0, '#5AC8FA'], [10, '#63D9A0'],
+  [16, '#C9E265'], [21, '#FFD60A'], [27, '#FF9F0A'], [33, '#FF453A'],
+];
+window.AHA.tempColor = function (t, mixWhite = 0) {
+  const S = window.AHA.TEMP_STOPS;
+  if (t == null || isNaN(t)) return '#FFFFFF';
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  let c;
+  if (t <= S[0][0]) c = rgb(S[0][1]);
+  else if (t >= S[S.length - 1][0]) c = rgb(S[S.length - 1][1]);
+  else {
+    let i = 0; while (t > S[i + 1][0]) i++;
+    const k = (t - S[i][0]) / (S[i + 1][0] - S[i][0]), a = rgb(S[i][1]), b = rgb(S[i + 1][1]);
+    c = a.map((v, j) => v + (b[j] - v) * k);
+  }
+  return '#' + c.map(v => Math.round(v + (255 - v) * mixWhite).toString(16).padStart(2, '0')).join('').toUpperCase();
+};
+window.AHA.tempTint = t => (t == null || isNaN(t)) ? '#FFFFFF' : window.AHA.tempColor(t, 0.62);
+
+// Tokeny pogodowe wspólne dla wszystkich kart (opad, wiatr)
+window.AHA.WX_TOKENS = { PRECIP: '#9FD3FF', WIND: '#FFB340' };
+
 // Zmienne CSS do wstrzyknięcia w :host — karty bez JS-owego THEME też z nich korzystają
 window.AHA.cssVars = function () {
   const A = window.AHA.ACCENT, T = window.AHA.THEME;

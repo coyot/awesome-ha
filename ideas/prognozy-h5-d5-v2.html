@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prognozy — H5 + D5 dopracowane</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #05080f; color: #fff; font-family: -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .page { max-width: 420px; margin: 0 auto; padding: 18px 12px 80px; }
+  h1 { font-size: 18px; margin: 4px 4px 2px; }
+  .sub { font-size: 12px; color: rgba(255,255,255,.45); margin: 0 4px 6px; line-height: 1.5; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; background: #1A2540; border-radius: 20px; padding: 4px 12px 4px 8px; margin: 22px 4px 8px; }
+  .pill i { width: 6px; height: 6px; border-radius: 50%; background: #5AC8FA; }
+  .pill span { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #5AC8FA; }
+  .card { background: linear-gradient(150deg,#0b1120 0%,#0d1828 100%); border: 1px solid rgba(255,255,255,.08); border-radius: 20px; padding: 12px; overflow: hidden; }
+  .sum { font-size: 15px; font-weight: 600; line-height: 1.3; padding: 2px 4px 0; }
+  .met { font-size: 12px; font-weight: 500; color: rgba(255,255,255,.55); padding: 3px 4px 10px; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .t { position: absolute; top: 0; height: 164px; overflow: hidden; scroll-snap-align: start; }
+  .shadow { text-shadow: 0 1px 4px rgba(0,0,0,.35); }
+  .flake { position: absolute; top: 12px; width: 3px; height: 3px; border-radius: 50%; background: #fff; opacity: .7; animation: fall linear infinite; }
+  @keyframes fall { from { transform: translateY(-4px); opacity: 0 } 15% { opacity: .7 } to { transform: translateY(120px); opacity: 0 } }
+  @keyframes draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+  .tline { stroke-dasharray: 1; animation: draw .6s ease-out both; }
+  .dtile { cursor: pointer; transition: transform .15s ease; }
+  .dtile { transition: transform .15s ease, filter .4s ease, box-shadow .4s ease; }
+  .dtile:active { transform: scale(.97); }
+  @media (hover: hover) { .dtile:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 6px 18px rgba(0,0,0,.35); } }
+  #h5c { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .t { transition: filter .15s ease; }
+  @media (prefers-reduced-motion: reduce) { .flake { display: none } .tline { animation: none } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>H5 + D5 — wersja 2</h1>
+  <div class="sub">Dopracowane wg specyfikacji z przeglądu (Apple Home / Health). Dane przykładowe: czw 10 gru, 14:00.<br>Scrub H5: na telefonie przytrzymaj palec ~0,2 s i przesuwaj; myszką wystarczy najechać.<br>Tapnij kafel dnia w D5 → H5 przewinie się do tego dnia.</div>
+
+  <div class="pill"><i></i><span>Prognoza godzinowa</span></div>
+  <div class="card" id="h5"></div>
+
+  <div class="pill"><i></i><span>Prognoza 5 dni</span></div>
+  <div class="card" id="d5"></div>
+</div>
+<script>
+// ═════════════════════════ DANE PRZYKŁADOWE ═════════════════════════
+const NOW = new Date(2026, 11, 10, 14, 0);
+const SUNRISE = 7.8, SUNSET = 15.6;            // godz. dziesiętne
+const condAt = h => {                           // h = godziny od teraz
+  if (h < 2) return 'partlycloudy';
+  if (h < 4) return 'cloudy';
+  if (h < 11) return 'snowy';
+  if (h < 14) return 'cloudy';
+  if (h < 24) return 'clear-night';
+  if (h < 30) return 'sunny';
+  if (h < 36) return 'partlycloudy';
+  return 'cloudy';
+};
+const HOURLY = Array.from({ length: 48 }, (_, i) => {
+  const d = new Date(NOW.getTime() + i * 3600e3);
+  const hod = d.getHours();
+  const base = 1.5 - i * 0.12 + 3.2 * Math.sin((hod - 9) / 24 * 2 * Math.PI);
+  const cond = condAt(i);
+  const temperature = Math.round((base + (i > 22 ? 1.2 : 0)) * 10) / 10;
+  const precipitation = cond === 'snowy' ? [0.2,0.6,1.1,1.4,0.9,0.5,0.2][i - 4] ?? 0.1 : 0;
+  const precipitation_probability = cond === 'snowy' ? 70 + (i % 3) * 8 : cond === 'cloudy' ? 25 : 5;
+  const wind_speed = Math.round(12 + 10 * Math.sin(i / 6) + (cond === 'snowy' ? 8 : 0));
+  const wind_gust = wind_speed + 9 + (cond === 'snowy' ? 10 : 0);
+  return { datetime: d, condition: cond, temperature, precipitation, precipitation_probability, wind_speed, wind_gust, wind_bearing: 240 + i * 2 };
+});
+const DAILY = [
+  { datetime: new Date(2026,11,10), condition: 'snowy',        temperature: 3,  templow: -2, precipitation: 4.9, precipitation_probability: 85, wind_speed: 24, wind_bearing: 250 },
+  { datetime: new Date(2026,11,11), condition: 'sunny',        temperature: 1,  templow: -7, precipitation: 0,   precipitation_probability: 5,  wind_speed: 9,  wind_bearing: 300 },
+  { datetime: new Date(2026,11,12), condition: 'partlycloudy', temperature: 2,  templow: -5, precipitation: 0,   precipitation_probability: 15, wind_speed: 12, wind_bearing: 220 },
+  { datetime: new Date(2026,11,13), condition: 'rainy',        temperature: 6,  templow: 1,  precipitation: 7.2, precipitation_probability: 90, wind_speed: 38, wind_bearing: 230 },
+  { datetime: new Date(2026,11,14), condition: 'cloudy',       temperature: 4,  templow: 0,  precipitation: 0.4, precipitation_probability: 35, wind_speed: 18, wind_bearing: 260 },
+];
+
+// ═════════════════════════ WSPÓLNE ═════════════════════════
+const DAYS = ['Niedz','Pon','Wt','Śr','Czw','Pt','Sob'];
+const DAYS_L = ['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const MON = ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
+const WX = { sunny:'Słonecznie','clear-night':'Bezchmurnie',partlycloudy:'Przejaśnienia',cloudy:'Pochmurno',rainy:'Deszcz',pouring:'Ulewa',snowy:'Śnieg','snowy-rainy':'Deszcz ze śniegiem',lightning:'Burza',fog:'Mgła',windy:'Wietrznie' };
+const hh = d => String(d.getHours()).padStart(2,'0');
+const dayLabel = (d) => { const t = new Date(NOW); t.setHours(0,0,0,0); const x = new Date(d); x.setHours(0,0,0,0); const diff = Math.round((x - t) / 864e5); return diff === 0 ? 'Dziś' : diff === 1 ? 'Jutro' : DAYS[x.getDay()]; };
+const isNight = d => { const h = d.getHours() + d.getMinutes()/60; return h < SUNRISE || h >= SUNSET; };
+
+// Jedna skala kolorów temperatury dla całego widoku (spójna z kartą „Teraz”)
+function tc(t) {
+  if (t == null) return '#888';
+  if (t <= -10) return '#9F7AEA';
+  if (t <= -5)  return '#7C8CF8';
+  if (t <= 0)   return '#5AA8FF';
+  if (t <= 5)   return '#5AC8FA';
+  if (t <= 10)  return '#48D1B5';
+  if (t <= 15)  return '#5ED47A';
+  if (t <= 20)  return '#C6E05A';
+  if (t <= 25)  return '#F5C842';
+  if (t <= 30)  return '#FF9F0A';
+  return '#FF453A';
+}
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1),16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
+
+// Ikony SVG (viewBox -10..10)
+function ico(c, size = 22, night = false) {
+  const S = '#FFC940', CL = '#8796B4', CLD = '#5E6B85', R = '#5AB0FF', SN = '#DDF2FF', M = '#D8E4FA';
+  const sun = (r=4.2) => `<circle r="${r}" fill="${S}"/>` + [0,45,90,135,180,225,270,315].map(a => { a*=Math.PI/180; return `<line x1="${(Math.cos(a)*6).toFixed(1)}" y1="${(Math.sin(a)*6).toFixed(1)}" x2="${(Math.cos(a)*8.3).toFixed(1)}" y2="${(Math.sin(a)*8.3).toFixed(1)}" stroke="${S}" stroke-width="1.6" stroke-linecap="round"/>`; }).join('');
+  const moon = `<path d="M1-7.5a7.5 7.5 0 1 0 6.5 10.5A6 6 0 0 1 1-7.5z" fill="${M}"/>`;
+  const cloud = (col = CL, dy = 0) => `<g transform="translate(0 ${dy})"><circle cx="-3" cy="0" r="4" fill="${col}"/><circle cx="2" cy="-2" r="5" fill="${col}"/><rect x="-7" y="0" width="14" height="5" rx="2.5" fill="${col}"/></g>`;
+  let g;
+  switch (c) {
+    case 'sunny': g = sun(); break;
+    case 'clear-night': g = moon; break;
+    case 'partlycloudy': g = `<g transform="translate(-3 -3) scale(.75)">${night ? moon : sun()}</g>` + cloud(CL, 3); break;
+    case 'cloudy': g = `<g transform="translate(3 -3) scale(.7)">${cloud(CLD)}</g>` + cloud(CL, 2); break;
+    case 'rainy': case 'pouring': g = cloud(CL, -2) + [-4,0,4].map(x => `<line x1="${x}" y1="5.5" x2="${x-1.5}" y2="9.5" stroke="${R}" stroke-width="1.6" stroke-linecap="round"/>`).join(''); break;
+    case 'snowy': case 'snowy-rainy': g = cloud(CL, -2) + [-4,0,4].map((x,i) => `<circle cx="${x}" cy="${i===1?8.5:7}" r="1.4" fill="${SN}"/>`).join(''); break;
+    default: g = cloud(CL);
+  }
+  return `<svg width="${size}" height="${size}" viewBox="-10 -10 20 20" style="display:block;overflow:visible">${g}</svg>`;
+}
+const arrow = (deg, col = 'rgba(255,255,255,.55)', s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" style="transform:rotate(${deg+180}deg);display:inline-block;vertical-align:-2px"><polygon points="8,1 4,13 8,10 12,13" fill="${col}"/></svg>`;
+const smooth = pts => pts.reduce((d, p, i) => { if (!i) return `M${p[0]} ${p[1]}`; const q = pts[i-1], mx = (q[0]+p[0])/2; return d + ` C${mx} ${q[1]},${mx} ${p[1]},${p[0]} ${p[1]}`; }, '');
+
+function opt(target, code, title, desc, html) {
+  document.getElementById(target).insertAdjacentHTML('beforeend',
+    `<div class="opt"><div class="opt-h"><b>${code}</b><span>${title}</span></div><div class="opt-d">${desc}</div>${html}</div>`);
+}
+
+
+// ═══════════════ WSPÓLNE TOKENY H5 + D5 ═══════════════
+DAILY[0].temperature = 5;                       // spójność z „teraz”
+const C_PREC = '#9FD3FF', C_WIND = '#FFB340', C_LBL = 'rgba(255,255,255,.55)';
+const SNOW_FILL = 'rgba(240,248,255,.6)', RAIN_FILL = 'rgba(110,170,255,.55)';
+const isSnowC = c => c === 'snowy' || c === 'snowy-rainy';
+const isRainC = c => c === 'rainy' || c === 'pouring' || c === 'lightning-rainy';
+const SKY = {
+  nightClear: ['#050A1C', '#0E1A3A'],
+  nightCloud: ['#141C2E', '#263450'],
+  dawn:       ['#2A3566 0%', '#8F6A8A 55%', '#E7A066 100%'],
+  dayClear:   ['#2C78D0', '#7DB7EE'],
+  dayPartly:  ['#3A6AA8', '#8FA9C6'],
+  dayCloud:   ['#4A5A70', '#7A8799'],
+  dusk:       ['#2C2550 0%', '#8A4A6A 55%', '#D9773F 100%'],
+  daySnow:    ['#5B6B82', '#9AA9BD'],
+  rain:       ['#2E3A4E', '#4F5D72'],
+};
+const grad = (k, deg = 180) => `linear-gradient(${deg}deg,${SKY[k].join(',')})`;
+const fmtT = t => `${t < 0 ? '−' : ''}${Math.abs(Math.round(t))}°`;
+const flakes = (n, w) => Array.from({ length: n }, (_, k) => `<span class="flake" style="left:${8 + k * (w - 16) / Math.max(1, n - 1)}px;animation-duration:${4 + k * .9}s;animation-delay:${k * 1.3}s"></span>`).join('');
+const stars = () => [[9,14],[30,24],[18,40]].map(([x,y]) => `<span style="position:absolute;left:${x}px;top:${y}px;width:1.5px;height:1.5px;border-radius:50%;background:#fff;opacity:.4"></span>`).join('');
+
+function hourSky(h) {
+  const x = h.datetime.getHours() + .5;
+  if (Math.abs(x - SUNRISE) <= .75) return 'dawn';
+  if (Math.abs(x - SUNSET) <= .75) return 'dusk';
+  if (isNight(h.datetime)) return h.condition === 'clear-night' ? 'nightClear' : 'nightCloud';
+  if (isSnowC(h.condition)) return 'daySnow';
+  if (isRainC(h.condition)) return 'rain';
+  if (h.condition === 'sunny') return 'dayClear';
+  if (h.condition === 'partlycloudy') return 'dayPartly';
+  return 'dayCloud';
+}
+
+// ═══════════════ H5 — Panorama nieba ═══════════════
+const H5 = (() => {
+  const H = HOURLY.slice(0, 30), TW = 46, SW = 30, GAP = 2, DGAP = 10, TH = 164;
+  const ts = H.map(h => h.temperature), tMin = Math.min(...ts), tMax = Math.max(...ts);
+  const iMin = ts.indexOf(tMin), iMax = ts.indexOf(tMax);
+  const ty = t => 72 + (1 - (t - tMin) / ((tMax - tMin) || 1)) * 40;   // pas 60–112
+
+  // Układ: kafle godzin + wąskie kafle wschodu/zachodu, przerwa przy północy
+  const items = []; let x = 0;
+  const sunMark = (d, dec, kind) => { const hh_ = Math.floor(dec), mm = Math.round((dec - hh_) * 60); return { kind, w: SW, label: `${String(hh_).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, date: d }; };
+  H.forEach((h, i) => {
+    if (i > 0 && h.datetime.getHours() === 0) { x += DGAP - GAP; items.push({ kind: 'daybreak', x, date: h.datetime }); }
+    items.push({ kind: 'hour', w: TW, h, i, x }); x += TW + GAP;
+    const hr = h.datetime.getHours();
+    if (hr === Math.floor(SUNRISE)) { const s = sunMark(h.datetime, SUNRISE, 'rise'); s.x = x; items.push(s); x += SW + GAP; }
+    if (hr === Math.floor(SUNSET)) { const s = sunMark(h.datetime, SUNSET, 'set'); s.x = x; items.push(s); x += SW + GAP; }
+  });
+  const totalW = x - GAP;
+  const tiles = items.filter(it => it.kind !== 'daybreak');
+
+  // promień: duży na krawędziach segmentu dnia, mały w środku
+  tiles.forEach((it, k) => {
+    const prev = tiles[k - 1], next = tiles[k + 1];
+    const segStart = !prev || items[items.indexOf(it) - 1]?.kind === 'daybreak';
+    const segEnd = !next || items[items.indexOf(it) + 1]?.kind === 'daybreak';
+    it.r = `${segStart ? 14 : 6}px ${segEnd ? 14 : 6}px ${segEnd ? 14 : 6}px ${segStart ? 14 : 6}px`;
+  });
+
+  const maxGust = Math.max(...H.map(h => h.wind_gust));
+  let html = '';
+  tiles.forEach(it => {
+    if (it.kind !== 'hour') {
+      const rise = it.kind === 'rise';
+      html += `<div class="t" style="left:${it.x}px;width:${SW}px;border-radius:${it.r};background:${grad(rise ? 'dawn' : 'dusk')};text-align:center">
+        <div style="margin-top:8px;font-size:10px;font-weight:600;color:rgba(255,255,255,.8);writing-mode:vertical-rl;transform:rotate(180deg);display:inline-block;height:60px">${rise ? 'wschód' : 'zachód'} ${it.label}</div>
+        <div style="position:absolute;left:0;right:0;bottom:8px;font-size:13px;line-height:1.1;color:#FFD27A">☀︎<br>${rise ? '↑' : '↓'}</div></div>`;
+      return;
+    }
+    const { h, i } = it, now = i === 0, night = isNight(h.datetime);
+    const midnight = h.datetime.getHours() === 0;
+    const hourTxt = now ? 'Teraz' : midnight ? DAYS[h.datetime.getDay()] : hh(h.datetime);
+    const drift = h.precipitation > 0 ? Math.min(h.precipitation, 2.5) / 2.5 * 36 : 0;
+    const showT = now || i === iMin || i === iMax || i % 2 === 0;
+    const big = i === iMin || i === iMax;
+    const yT = ty(h.temperature);
+    const animSnow = isSnowC(h.condition) && h.precipitation > 0 && i < 12;
+    html += `<div class="t" style="left:${it.x}px;width:${TW}px;border-radius:${it.r};background:${grad(hourSky(h))};${now ? 'box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55);' : ''}">
+      ${h.condition === 'clear-night' ? stars() : ''}${animSnow ? flakes(3, TW) : ''}
+      <div class="shadow" style="position:absolute;top:6px;left:0;right:0;text-align:center;font-size:11px;font-weight:${now || midnight ? 800 : 600};color:${now || midnight ? '#fff' : 'rgba(255,255,255,.7)'}">${hourTxt}</div>
+      <div style="position:absolute;top:22px;left:0;right:0;display:flex;justify-content:center">${ico(h.condition, 22, night)}</div>
+      ${h.precipitation_probability >= 30 ? `<div class="shadow" style="position:absolute;top:46px;left:0;right:0;text-align:center;font-size:10px;font-weight:600;color:${C_PREC}">${h.precipitation_probability}%</div>` : ''}
+      ${showT ? `<div class="shadow" style="position:absolute;left:0;right:0;top:${yT - (big ? 25 : 23)}px;text-align:center;font-size:${big ? 16 : 15}px;font-weight:${big ? 700 : 600};color:#fff">${fmtT(h.temperature)}</div>` : ''}
+      ${drift ? `<div style="position:absolute;left:0;right:0;bottom:0;height:${drift}px;border-radius:4px 4px 0 0;background:${isSnowC(h.condition) ? SNOW_FILL : RAIN_FILL}"></div>
+        <div class="shadow" style="position:absolute;left:0;right:0;bottom:${drift + 2}px;text-align:center;font-size:10px;font-weight:600;color:#fff">${h.precipitation.toFixed(1)}</div>` : ''}
+      ${h.wind_gust >= 40 ? `<div style="position:absolute;left:3px;right:3px;bottom:${drift ? drift + 16 : 6}px;text-align:center;font-size:9px;font-weight:700;color:${C_WIND};background:rgba(0,0,0,.45);border-radius:5px;padding:2px 0">${arrow(h.wind_bearing, C_WIND, 8)}${h.wind_gust}</div>` : ''}
+    </div>`;
+  });
+
+  // Linia temperatury przez całą panoramę
+  const hourTiles = tiles.filter(t => t.kind === 'hour');
+  const pts = hourTiles.map(t => [t.x + TW / 2, ty(t.h.temperature)]);
+  let svg = `<svg width="${totalW}" height="${TH}" style="position:absolute;left:0;top:0;pointer-events:none;overflow:visible">`;
+  if (tMin < 0 && tMax > 0) svg += `<line x1="0" x2="${totalW}" y1="${ty(0)}" y2="${ty(0)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="2 3"/><text x="${totalW - 4}" y="${ty(0) - 3}" text-anchor="end" font-size="9" fill="rgba(255,255,255,.4)">0°</text>`;
+  svg += `<path class="tline" pathLength="1" d="${smooth(pts)}" stroke="rgba(255,255,255,.9)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach(([px, py], k) => { svg += `<circle cx="${px}" cy="${py}" r="${k === 0 ? 4 : 2.5}" fill="#fff" ${k === 0 ? 'stroke="rgba(0,0,0,.35)" stroke-width="2"' : ''}/>`; });
+  svg += '</svg>';
+
+  // Etykiety dni (lepkie)
+  const dayStarts = [{ x: 0, date: H[0].datetime }, ...items.filter(it => it.kind === 'daybreak').map(it => ({ x: it.x + GAP, date: it.date }))];
+  let labels = '';
+  dayStarts.forEach((d, k) => {
+    const end = k + 1 < dayStarts.length ? dayStarts[k + 1].x - DGAP : totalW;
+    const name = dayLabel(d.date) === 'Dziś' ? 'Dziś' : dayLabel(d.date) === 'Jutro' ? `Jutro · ${DAYS_L[d.date.getDay()]}` : DAYS_L[d.date.getDay()];
+    labels += `<div style="position:absolute;left:${d.x}px;width:${end - d.x}px;top:0;height:14px"><div style="position:sticky;left:0;display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${C_LBL};padding-right:8px">${name}</div></div>`;
+  });
+
+  // Zdanie podsumowania
+  const snowIdx = H.map((h, i) => h.precipitation > 0 ? i : -1).filter(i => i >= 0);
+  const snowSum = snowIdx.reduce((a, i) => a + H[i].precipitation, 0);
+  const sum = snowIdx.length
+    ? `Śnieg ${hh(H[snowIdx[0]].datetime)}–${hh(H[snowIdx[snowIdx.length - 1] + 1].datetime)}, w nocy mróz do ${fmtT(tMin)}.`
+    : `Bez opadów, temperatura ${fmtT(tMin)}…${fmtT(tMax)}.`;
+  const met = `Teraz ${fmtT(H[0].temperature)} · min ${fmtT(tMin)} o ${hh(H[iMin].datetime)}:00 · ≈${snowSum.toFixed(1)} mm · porywy do ${maxGust} km/h`;
+
+  document.getElementById('h5').innerHTML = `<div class="sum">${sum}</div><div class="met">${met}</div>
+    <div class="scroll" id="h5s"><div id="h5c" style="position:relative;width:${totalW}px;height:${TH + 18}px">
+      ${labels}<div style="position:absolute;top:18px;left:0;width:${totalW}px;height:${TH}px">${html}${svg}</div>
+    </div></div>`;
+  return { dayStarts, hourTiles, ty, TW, TOP: 18, TH };
+})();
+
+
+// ═══════════════ H5 — Scrub (przytrzymaj i przesuń / hover myszą) ═══════════════
+(() => {
+  const S = document.getElementById('h5s'), C = document.getElementById('h5c');
+  const { hourTiles, ty, TW, TOP, TH } = H5;
+  const feels = (t, v) => (t <= 10 && v > 4.8) ? 13.12 + .6215 * t - 11.37 * v ** .16 + .3965 * t * v ** .16 : t;
+  const dirs = ['N','NE','E','SE','S','SW','W','NW'];
+  const dirTxt = b => dirs[Math.round(((b % 360) / 45)) % 8];
+
+  C.insertAdjacentHTML('beforeend', `
+    <div id="sc-line" style="position:absolute;top:${TOP}px;height:${TH}px;width:1.5px;margin-left:-.75px;background:rgba(255,255,255,.85);opacity:0;transition:opacity .15s;pointer-events:none;z-index:3"></div>
+    <div id="sc-dot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25),0 2px 6px rgba(0,0,0,.4);opacity:0;transition:opacity .15s;pointer-events:none;z-index:4"></div>
+    <div id="sc-tip" style="position:absolute;top:${TOP + 4}px;width:172px;padding:9px 11px;border-radius:14px;background:rgba(14,22,40,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s;pointer-events:none;z-index:5;font-size:11px;line-height:1.5"></div>`);
+  const line = C.querySelector('#sc-line'), dot = C.querySelector('#sc-dot'), tip = C.querySelector('#sc-tip');
+  const tileEls = [...C.querySelectorAll('.t')].filter(el => +el.style.width.replace('px','') === TW);
+
+  let active = -1;
+  function show(clientX) {
+    const x = clientX - C.getBoundingClientRect().left;
+    let k = 0, best = 1e9;
+    hourTiles.forEach((t, i) => { const d = Math.abs(t.x + TW / 2 - x); if (d < best) { best = d; k = i; } });
+    const t = hourTiles[k], h = t.h, cx = t.x + TW / 2;
+    if (k !== active) {
+      if (active >= 0) tileEls[active].style.filter = '';
+      tileEls[k].style.filter = 'brightness(1.22) saturate(1.1)';
+      if (active >= 0 && navigator.vibrate) navigator.vibrate(4);
+      active = k;
+      const f = feels(h.temperature, h.wind_speed);
+      const when = k === 0 ? 'Teraz' : `${dayLabel(h.datetime)} · ${hh(h.datetime)}:00`;
+      tip.innerHTML = `
+        <div style="font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.55)">${when}</div>
+        <div style="display:flex;align-items:center;gap:8px;margin:2px 0 4px">${ico(h.condition, 24, isNight(h.datetime))}
+          <div><div style="font-size:20px;font-weight:700;line-height:1.1">${fmtT(h.temperature)}</div><div style="color:rgba(255,255,255,.6)">${WX[h.condition] || h.condition}</div></div></div>
+        <div style="display:grid;grid-template-columns:auto 1fr;column-gap:8px;color:rgba(255,255,255,.55)">
+          <span>Odczuwalna</span><b style="color:#fff;font-weight:600;text-align:right">${fmtT(f)}</b>
+          <span>Opad</span><b style="color:${h.precipitation ? C_PREC : '#fff'};font-weight:600;text-align:right">${h.precipitation ? h.precipitation.toFixed(1) + ' mm · ' : ''}${h.precipitation_probability}%</b>
+          <span>Wiatr</span><b style="color:#fff;font-weight:600;text-align:right">${arrow(h.wind_bearing, 'rgba(255,255,255,.7)', 9)} ${h.wind_speed} ${dirTxt(h.wind_bearing)}</b>
+          <span>Porywy</span><b style="color:${h.wind_gust >= 40 ? C_WIND : '#fff'};font-weight:600;text-align:right">${h.wind_gust} km/h</b>
+        </div>`;
+    }
+    line.style.left = cx + 'px';
+    dot.style.left = cx + 'px'; dot.style.top = (TOP + ty(h.temperature)) + 'px';
+    // dymek po przeciwnej stronie palca, w granicach widocznego obszaru
+    const viewL = S.scrollLeft + 4, viewR = S.scrollLeft + S.clientWidth - 176;
+    let tx = cx > S.scrollLeft + S.clientWidth / 2 ? cx - 184 : cx + 12;
+    tip.style.left = Math.max(viewL, Math.min(viewR, tx)) + 'px';
+    [line, dot, tip].forEach(el => el.style.opacity = 1); tip.style.transform = 'none';
+  }
+  function hide() {
+    [line, dot, tip].forEach(el => el.style.opacity = 0); tip.style.transform = 'translateY(4px)';
+    if (active >= 0) tileEls[active].style.filter = '';
+    active = -1;
+  }
+
+  // Mysz: zwykły hover
+  C.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') show(e.clientX); });
+  C.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+
+  // Dotyk: przytrzymaj 220 ms → scrub (przewijanie zablokowane), szybki ruch → zwykłe przewijanie
+  let timer = null, scrubbing = false, sx = 0, sy = 0;
+  C.addEventListener('touchstart', e => {
+    const p = e.touches[0]; sx = p.clientX; sy = p.clientY;
+    timer = setTimeout(() => { scrubbing = true; show(sx); if (navigator.vibrate) navigator.vibrate(8); }, 220);
+  }, { passive: true });
+  C.addEventListener('touchmove', e => {
+    const p = e.touches[0];
+    if (scrubbing) { e.preventDefault(); show(p.clientX); return; }
+    if (Math.hypot(p.clientX - sx, p.clientY - sy) > 8) { clearTimeout(timer); timer = null; }
+  }, { passive: false });
+  const end = () => { clearTimeout(timer); timer = null; if (scrubbing) { scrubbing = false; setTimeout(hide, 900); } };
+  C.addEventListener('touchend', end); C.addEventListener('touchcancel', end);
+  C.addEventListener('contextmenu', e => e.preventDefault());
+})();
+
+// ═══════════════ D5 — Nastroje dni (siostra H5) ═══════════════
+(() => {
+  const gLo = Math.min(...DAILY.map(d => d.templow)), gHi = Math.max(...DAILY.map(d => d.temperature));
+  const pos = t => (t - gLo) / (gHi - gLo) * 100;
+  const mix = p => {                               // #5AC8FA → #FFD60A
+    const a = [0x5A, 0xC8, 0xFA], b = [0xFF, 0xD6, 0x0A];
+    return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * p / 100)).join(',')})`;
+  };
+  const daySky = c => isSnowC(c) ? 'daySnow' : isRainC(c) ? 'rain' : c === 'sunny' ? 'dayClear' : c === 'partlycloudy' ? 'dayPartly' : 'dayCloud';
+  const coldest = DAILY.reduce((m, d, i) => d.templow < DAILY[m].templow ? i : m, 0);
+  const nowT = HOURLY[0].temperature;
+
+  const tile = (d, i, isBig) => {
+    const sky = daySky(d.condition);
+    const drift = d.precipitation > 0 ? Math.min(d.precipitation, 8) / 8 * 18 : 0;
+    const meta = [];
+    if (d.precipitation > 0) meta.push(`<span style="color:${C_PREC}">${isSnowC(d.condition) ? '❄' : '💧'} ${d.precipitation} mm · ${d.precipitation_probability}%</span>`);
+    if (d.wind_speed > 30) meta.push(`<span style="color:${C_WIND}">${arrow(d.wind_bearing, C_WIND, 9)} ${d.wind_speed} km/h</span>`);
+    else if (isBig) meta.push(`<span style="color:${C_LBL}">${arrow(d.wind_bearing, 'rgba(255,255,255,.55)', 9)} ${d.wind_speed} km/h</span>`);
+    if (i === coldest) meta.unshift(`<span style="font-size:10px;font-weight:700;color:#fff;background:rgba(124,140,248,.35);border:1px solid rgba(160,175,255,.45);border-radius:6px;padding:0 5px">Najzimniej</span>`);
+    const shown = isBig ? meta.slice(0, 2) : meta.slice(0, 1);
+    const l = pos(d.templow), r = pos(d.temperature);
+    const texture = isRainC(d.condition) ? `<div style="position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(160,200,255,.10) 0 1px,transparent 1px 7px)"></div>` : '';
+    const glow = d.condition === 'sunny' ? `<div style="position:absolute;top:-36px;right:-36px;width:120px;height:120px;border-radius:50%;background:radial-gradient(rgba(255,201,64,.40),transparent 65%)"></div>` : '';
+    return `<div class="dtile" data-i="${i}" style="grid-column:span ${isBig ? 3 : 2};position:relative;overflow:hidden;border-radius:14px;height:${isBig ? 136 : 112}px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.12)),${grad(sky, 160)};padding:${isBig ? '11px 12px' : '9px 10px'}">
+      ${texture}${glow}${i === 0 && isSnowC(d.condition) ? flakes(3, 170) : ''}
+      ${drift ? `<div style="position:absolute;left:0;right:0;bottom:0;height:${drift}px;border-radius:4px 4px 0 0;background:${isSnowC(d.condition) ? SNOW_FILL : RAIN_FILL};opacity:.8"></div>` : ''}
+      <div style="position:relative;height:100%;display:flex;flex-direction:column">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div class="shadow"><div style="font-size:${isBig ? 15 : 13}px;font-weight:700">${dayLabel(d.datetime)}</div>${isBig ? `<div style="font-size:12px;font-weight:500;color:rgba(255,255,255,.6)">${WX[d.condition]}</div>` : ''}</div>
+          ${ico(d.condition, isBig ? 30 : 22)}
+        </div>
+        <div style="margin-top:auto" class="shadow">
+          <span style="font-size:${isBig ? 34 : 22}px;font-weight:600;letter-spacing:-.5px">${fmtT(d.temperature)}</span>
+          <span style="font-size:${isBig ? 17 : 13}px;font-weight:500;color:rgba(255,255,255,.55)"> ${fmtT(d.templow)}</span>
+        </div>
+        <div style="position:relative;height:${isBig ? 5 : 4}px;border-radius:99px;background:rgba(255,255,255,.14);margin-top:${isBig ? 7 : 5}px">
+          <div style="position:absolute;left:${l}%;right:${100 - r}%;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,${mix(l)},${mix(r)})"></div>
+          ${i === 0 ? `<div style="position:absolute;left:${pos(nowT)}%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.35)"></div>` : ''}
+        </div>
+        <div style="font-size:11px;font-weight:500;margin-top:${isBig ? 7 : 5}px;display:flex;gap:8px;white-space:nowrap;overflow:hidden;min-height:13px" class="shadow">${shown.join('')}</div>
+      </div></div>`;
+  };
+
+  // Zdanie podsumowania
+  const warm = DAILY.reduce((m, d, i) => d.temperature > DAILY[m].temperature ? i : m, 0);
+  const ACC = ['w niedzielę','w poniedziałek','we wtorek','w środę','w czwartek','w piątek','w sobotę'];
+  const when = i => i === 0 ? 'dziś' : i === 1 ? 'jutro' : ACC[DAILY[i].datetime.getDay()];
+  const sum = `Najzimniej ${when(coldest)} rano (${fmtT(DAILY[coldest].templow)}), ${when(warm)} odwilż i ${DAILY[warm].precipitation} mm deszczu.`;
+  const met = `Zakres ${fmtT(gLo)}…${fmtT(gHi)} · opady w ${DAILY.filter(d => d.precipitation > 0).length} z 5 dni · najmocniej wieje ${when(DAILY.reduce((m, d, i) => d.wind_speed > DAILY[m].wind_speed ? i : m, 0))}`;
+
+  document.getElementById('d5').innerHTML = `<div class="sum">${sum}</div><div class="met">${met}</div>
+    <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px">
+      ${DAILY.map((d, i) => tile(d, i, i < 2)).join('')}
+    </div>`;
+
+  // Tap w dzień → H5 przewija do tego dnia
+  document.querySelectorAll('#d5 .dtile').forEach(el => el.addEventListener('click', () => {
+    const d = DAILY[+el.dataset.i].datetime, s = document.getElementById('h5s');
+    const hit = H5.dayStarts.find(x => x.date.toDateString() === d.toDateString());
+    s.scrollTo({ left: hit ? hit.x : s.scrollWidth, behavior: 'smooth' });
+  }));
+})();
+
+// Podgląd testowy: #scrub=<px> symuluje najechanie myszą
+if (location.hash.startsWith('#scrub')) {
+  const C = document.getElementById('h5c'), r = C.getBoundingClientRect();
+  C.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: r.left + (+location.hash.split('=')[1] || 200), bubbles: true }));
+}
+</script>
+</body>
+</html>

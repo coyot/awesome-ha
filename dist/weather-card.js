@@ -89,20 +89,10 @@ function _tempDayBg(t) {
   if (t>=8)  return '#101418'; if (t>=0)  return '#0C1A2A'; return '#0A1425';
 }
 
-function _tempAccent(t) {
-  if (t===null) return '#888';
-  if (t>=40) return '#FF2020'; if (t>=35) return '#FF3B30'; if (t>=30) return '#FF6820';
-  if (t>=25) return '#FF9F0A'; if (t>=20) return '#FFD60A'; if (t>=15) return '#34C759';
-  if (t>=8)  return '#30D158'; if (t>=0)  return '#5AC8FA'; if (t>=-8) return '#4DA6FF';
-  if (t>=-18) return '#748FFF'; return '#BF5AF2';
-}
+// Skala temperatur: jedna dla wszystkich kart — window.AHA.tempColor / tempTint (aha-shared.js)
+function _tempAccent(t) { return t===null ? '#888888' : window.AHA.tempColor(t); }
 
-function _tempColor(t) {
-  if (t===null) return '#fff';
-  if (t>=35) return '#FFB3AA'; if (t>=28) return '#FFD4A0'; if (t>=20) return '#FFF0C0';
-  if (t>=8)  return '#FFFFFF'; if (t>=0)  return '#C8E8FF'; if (t>=-8) return '#A8D4FF';
-  return '#C8AAFF';
-}
+function _tempColor(t) { return window.AHA.tempTint(t); }
 
 function _getDayPhase(sunElev, sunAz) {
   if (sunElev < -6)   return 'night';
