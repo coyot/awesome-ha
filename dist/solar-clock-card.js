@@ -414,11 +414,7 @@ class SolarClockCard extends HTMLElement {
     const ss=sunStyle(elev,isR);
 
     const ringsEl=ss.rings.map((g,i)=>`
-      <ellipse cx="${dotX}" cy="${dotY}" rx="${g.rx}" ry="${g.rx}" fill="${g.c}" opacity="${g.op}">
-        <animate attributeName="rx" values="${g.rx};${(g.rx*1.08).toFixed(1)};${g.rx}" dur="${3+i*.5}s" repeatCount="indefinite"/>
-        <animate attributeName="ry" values="${g.rx};${(g.rx*1.08).toFixed(1)};${g.rx}" dur="${3+i*.5}s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="${g.op};${(g.op*1.3).toFixed(2)};${g.op}" dur="${3+i*.5}s" repeatCount="indefinite"/>
-      </ellipse>`).join('');
+      <ellipse cx="${dotX}" cy="${dotY}" rx="${g.rx}" ry="${g.rx}" fill="${g.c}" opacity="${g.op}"/>`).join('');
 
     const sunEl=`<circle cx="${dotX}" cy="${dotY}" r="${ss.rad}" fill="${ss.col}">
       <animate attributeName="r" values="${ss.rad};${(ss.rad*1.04).toFixed(1)};${ss.rad}" dur="3.5s" repeatCount="indefinite"/>
@@ -429,8 +425,7 @@ class SolarClockCard extends HTMLElement {
       stroke-width=".7" stroke-dasharray="2 3.5"/>`;
 
     const hGlow=(elev>-4&&elev<6)?`<ellipse cx="${dotX}" cy="${horizY.toFixed(2)}" rx="100" ry="14"
-      fill="${isR?'rgba(255,165,42,.18)':'rgba(255,68,18,.18)'}">
-      <animate attributeName="opacity" values=".6;1;.6" dur="3.5s" repeatCount="indefinite"/></ellipse>`:'';
+      fill="${isR?'rgba(255,165,42,.18)':'rgba(255,68,18,.18)'}"/>`:'';
 
     const xLbls=[0,6,12,18,24].map(h=>{
       const x=hToX(h).toFixed(1),l=h===24?'24':pad(h);
@@ -587,7 +582,6 @@ class SolarClockCard extends HTMLElement {
         position: relative;
         overflow: hidden;
         min-height: 228px;
-        animation: bg-shift 30s ease-in-out infinite;
         ${hasToday ? 'border:2px solid rgba(255,70,0,.55);' : ''}
       }
       .card::before {
@@ -595,21 +589,19 @@ class SolarClockCard extends HTMLElement {
         width:270px; height:210px;
         background:radial-gradient(ellipse,rgba(${TM.gr},.18) 0%,transparent 72%);
         pointer-events:none;
-        animation: glow-pulse ${elev>=0?'3.5s':'5s'} cubic-bezier(.4,0,.2,1) infinite;
       }
       .card::after {
         content:''; position:absolute; inset:0;
         background:radial-gradient(ellipse at ${(nowH/24*100).toFixed(0)}% 35%,rgba(${TM.gr},.12) 0%,transparent 65%);
         pointer-events:none;
-        animation: shimmer 4s cubic-bezier(.4,0,.2,1) infinite;
       }
 
       /* atmospheric layers */
       .atm { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:0; opacity:${elev>=0?.15:.08}; }
       .cloud { position:absolute; border-radius:50%; filter:blur(25px); }
-      .c1 { top:15%; left:-10%; width:180px; height:60px; background:radial-gradient(ellipse,rgba(255,255,255,.08) 0%,transparent 70%); animation:cloud-drift 45s linear infinite; }
-      .c2 { top:40%; left:20%; width:220px; height:70px; background:radial-gradient(ellipse,rgba(255,255,255,.06) 0%,transparent 70%); animation:cloud-drift 60s -10s linear infinite; }
-      .c3 { top:65%; left:-5%; width:160px; height:55px; background:radial-gradient(ellipse,rgba(255,255,255,.07) 0%,transparent 70%); animation:cloud-drift 52s -25s linear infinite; }
+      .c1 { top:15%; left:-10%; width:180px; height:60px; background:radial-gradient(ellipse,rgba(255,255,255,.08) 0%,transparent 70%); }
+      .c2 { top:40%; left:20%; width:220px; height:70px; background:radial-gradient(ellipse,rgba(255,255,255,.06) 0%,transparent 70%); }
+      .c3 { top:65%; left:-5%; width:160px; height:55px; background:radial-gradient(ellipse,rgba(255,255,255,.07) 0%,transparent 70%); }
 
       .raindrop { position:absolute; top:-10px; width:1.5px; height:14px;
         background:linear-gradient(to bottom,rgba(120,180,255,.4),rgba(120,180,255,0));
@@ -626,7 +618,6 @@ class SolarClockCard extends HTMLElement {
         font-size:9px; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
         white-space:nowrap; color:${TM.acc};
         border:1px solid ${TM.acc}44; padding:2px 8px; border-radius:12px; background:${TM.acc}14;
-        animation:breathe 3s ease-in-out infinite;
       }
 
       /* planets */
@@ -768,7 +759,9 @@ class SolarClockCard extends HTMLElement {
       .banner.tomorrow { padding:11px 20px 14px; margin-top:10px; }
       .banner.urgent   { padding:10px 20px 13px; margin-top:10px; }
       .banner.normal   { padding:10px 20px 12px; margin-top:11px; border-top:1px solid rgba(255,255,255,.07); }
-      .banner-bg { position:absolute; inset:0; animation:breathe 1.2s ease-in-out infinite; }
+      .banner-bg { position:absolute; inset:0; }
+      /* Ruch tylko dla zdarzenia dziś / za chwilę — reszta statyczna */
+      .banner.today .banner-bg, .banner.urgent .banner-bg { animation:breathe 3s ease-in-out infinite; }
       .banner-inner { position:relative; z-index:1; display:flex; align-items:center; gap:10px; }
       .banner-text  { flex:1; min-width:0; }
       .banner-icon  {
@@ -782,10 +775,11 @@ class SolarClockCard extends HTMLElement {
       }
       .icon-ring {
         position:absolute; inset:-4px; border-radius:50%; border:2px solid;
-        animation:ring-pulse 1.2s ease-in-out infinite;
       }
-      .pulse      { animation:breathe 1.2s ease-in-out infinite; }
-      .pulse-slow { animation:breathe-slow 1.8s ease-in-out infinite; }
+      .banner.today .icon-ring, .banner.urgent .icon-ring { animation:ring-pulse 3s ease-in-out infinite; }
+      .banner.today .pulse, .banner.urgent .pulse { animation:breathe 3s ease-in-out infinite; }
+      .banner.today .pulse-slow, .banner.urgent .pulse-slow { animation:breathe-slow 3.5s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) { * { animation:none !important; } }
     `;
 
     const planetsHtml = visiblePlanets.length > 0
