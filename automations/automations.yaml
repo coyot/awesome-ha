@@ -868,6 +868,8 @@
   description: >
     Od 05:00 do zachodu słońca: gdy na górze nie ma ruchu przez 30 minut,
     wyłącza choinkę. Po zachodzie nie działa — wieczorem choinka świeci stale.
+    WSTRZYMANA do 25.12.2026 (1. dzień świąt) — do tego czasu choinka świeci
+    bez przerwy. Od 25.12 warunek daty przepuszcza i automatyzacja działa sama.
   trigger:
     - platform: state
       entity_id: binary_sensor.ruch_i_swiatlo_gora
@@ -882,6 +884,9 @@
     - condition: state
       entity_id: switch.biuro_wiatrak
       state: 'on'
+    # TYMCZASOWO: nie wyłączaj przed 1. dniem świąt (do usunięcia po 25.12.2026)
+    - condition: template
+      value_template: "{{ now().strftime('%Y-%m-%d') >= '2026-12-25' }}"
   action:
     - action: switch.turn_off
       target:
@@ -2694,3 +2699,74 @@
           {"ts":"{{ now().strftime('%Y-%m-%dT%H:%M') }}","typ":"sople",
           "akcja":"OFF","info":"⚠️ failsafe 01:00 · {{ lista }}"}
   mode: single
+
+# ── Szafa (Shelly „sypialnia” 192.168.33.48) ────────────────────────────────
+# I1→O1 (1 skrzydło, 1 pasek), I2→O2 i I3→O3 (po 2 skrzydła szeregowo, 2 paski).
+# Kontaktrony zapalają/gaszą paski lokalnie (tryb „Przełącznik”, odwrócone wejścia).
+# HA tylko ustawia jasność: sensor.szafa_jasnosc (lux z czujki biuro + pora dnia).
+# Shelly ma auto-off 900 s na O1–O3 — zapomniane drzwi gasną same po 15 min.
+
+- id: szafa_jasnosc_ustaw
+  alias: "Szafa: ustaw jasność pasków (bez włączania)"
+  description: >
+    Wysyła docelowy % z sensor.szafa_jasnosc do kanałów O1–O3 Shelly przez RPC
+    Light.Set bez parametru „on” — zgaszony pasek zostaje zgaszony, a po otwarciu
+    drzwi zapali się już z tą jasnością. Co 15 min ponawia (na wypadek restartu Shelly).
+  triggers:
+    - trigger: state
+      entity_id: sensor.szafa_jasnosc
+      to: ~
+    - trigger: homeassistant
+      event: start
+    - trigger: time_pattern
+      minutes: "/15"
+  conditions:
+    - condition: template
+      value_template: "{{ is_number(states('sensor.szafa_jasnosc')) }}"
+  actions:
+    - repeat:
+        for_each: [0, 1, 2]
+        sequence:
+          - action: rest_command.szafa_jasnosc
+            continue_on_error: true
+            data:
+              id: "{{ repeat.item }}"
+              jasnosc: "{{ states('sensor.szafa_jasnosc') | int }}"
+  mode: restart
+
+- id: szafa_alarm_otwarta
+  alias: "Szafa: alarm — sekcja otwarta 15 min"
+  description: >
+    Drzwi sekcji otwarte od 15 min → powiadomienie na iPhone TK. Shelly gasi pasek
+    sam (auto-off 900 s), a HA dodatkowo wyłącza ten kanał na wszelki wypadek.
+  triggers:
+    - trigger: state
+      entity_id:
+        - binary_sensor.pietro_shelly_sypialnia_input_0
+        - binary_sensor.pietro_shelly_sypialnia_input_1
+        - binary_sensor.pietro_shelly_sypialnia_input_2
+      to: 'on'
+      for:
+        minutes: 15
+  actions:
+    - variables:
+        nr: "{{ trigger.entity_id[-1] | int }}"
+        swiatlo: "light.pietro_sypialnia_{{ nr }}"
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: "{{ swiatlo }}"
+    - action: notify.send_message
+      target:
+        entity_id: notify.iphone_tk
+      data:
+        title: "🚪 Szafa otwarta"
+        message: >
+          Sekcja {{ nr + 1 }} jest otwarta od 15 min — paski zgaszone.
+          Zamknij drzwi szafy.
+    - action: logbook.log
+      data:
+        name: Szafa
+        entity_id: "{{ swiatlo }}"
+        message: "ALARM | sekcja {{ nr + 1 }} otwarta 15 min | paski zgaszone"
+  mode: queued

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>Szafa — makieta kontrolki i profilu światła</title>
+<style>
+  body{margin:0;background:#05080f;color:#e8edf5;font-family:-apple-system,system-ui,sans-serif;padding:18px 16px 24px;width:468px}
+  h1{font-size:17px;margin:0 0 2px}
+  .sub{font-size:11px;color:rgba(255,255,255,.5);margin-bottom:14px}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:#1A2540;border-radius:20px;padding:4px 12px 4px 8px;margin:14px 0 8px}
+  .pill i{width:6px;height:6px;border-radius:50%;background:#5AC8FA}
+  .pill span{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#5AC8FA}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .cap{font-size:10px;color:rgba(255,255,255,.45);text-align:center;margin-top:4px;line-height:1.3}
+
+  /* ── pełna karta ── */
+  .card{aspect-ratio:1/1;border-radius:20px;padding:10px 10px 8px;box-sizing:border-box;position:relative;display:flex;flex-direction:column;
+    background:linear-gradient(150deg,#0b1120 0%,#0d1828 100%);border:1px solid rgba(255,255,255,.07);overflow:hidden}
+  .card.on{border-color:rgba(255,214,150,var(--bo));box-shadow:0 0 0 4px rgba(255,214,150,calc(var(--bo)*.35))}
+  .card::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(255,206,140,var(--glow)) 0%,transparent 70%);pointer-events:none}
+  .state{position:absolute;top:8px;left:0;right:0;text-align:center;font-size:8.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.4)}
+  .card.on .state{color:rgba(255,220,170,.85)}
+  .wardrobe{flex:1;margin:16px 10px 4px;border-radius:6px;border:1px solid rgba(255,255,255,.12);position:relative;display:flex;justify-content:space-evenly;align-items:stretch;padding:6px 0;
+    background:linear-gradient(180deg,rgba(255,255,255,.015),rgba(255,255,255,.04))}
+  .wardrobe .rod{position:absolute;left:8%;right:8%;top:20%;height:1px;background:rgba(255,255,255,.10)}
+  .line{width:4px;border-radius:4px;background:rgba(255,255,255,.07);position:relative;z-index:1}
+  .line.on{background:linear-gradient(180deg,#fff6e6,#ffd9a0);opacity:var(--o);
+    box-shadow:0 0 calc(var(--o)*8px) rgba(255,210,140,.9),0 0 calc(var(--o)*22px) rgba(255,190,110,.55)}
+  .doors .wardrobe::after{content:'';position:absolute;inset:-1px;border-radius:6px;background:
+    linear-gradient(90deg,#141c2c 0 49.4%,rgba(255,255,255,.14) 49.4% 50.6%,#141c2c 50.6%);z-index:2}
+  .doors .wardrobe::before{content:'';position:absolute;z-index:3;top:46%;left:calc(50% - 7px);width:14px;height:1px;
+    box-shadow:0 0 0 .5px rgba(255,255,255,.25)}
+  .name{font-size:11px;font-weight:600;color:rgba(255,255,255,.65);display:flex;justify-content:space-between;align-items:center}
+  .auto{font-size:8px;font-weight:700;padding:2px 5px;border-radius:5px;background:rgba(90,200,250,.14);color:#5AC8FA}
+  .auto.off{background:rgba(255,255,255,.06);color:rgba(255,255,255,.35)}
+
+  /* ── karta slim ── */
+  .slim{display:flex;gap:12px;align-items:center;border-radius:16px;padding:12px 14px;margin-bottom:8px;
+    background:linear-gradient(150deg,#0b1120 0%,#0d1828 100%);border:.5px solid rgba(255,255,255,.08)}
+  .slim.on{border-color:rgba(255,214,150,.45);box-shadow:0 0 0 3px rgba(255,214,150,.12)}
+  .bar{width:4px;align-self:stretch;border-radius:4px;background:#5F5E5A}
+  .slim.on .bar{background:#FFD9A0}
+  .sbody{flex:1}
+  .sname{font-size:13px;font-weight:600}
+  .badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;margin-left:6px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.5);vertical-align:2px}
+  .badge i{width:5px;height:5px;border-radius:50%;background:currentColor}
+  .slim.on .badge{background:rgba(255,214,150,.14);color:#FFD9A0}
+  .chips{margin-top:6px;display:flex;gap:4px}
+  .chip{font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(255,214,150,.10);color:rgba(255,230,190,.8)}
+  .chip.dim{background:rgba(255,255,255,.05);color:rgba(255,255,255,.4)}
+  .mini{display:flex;gap:5px;height:34px;align-items:stretch}
+  .mini .line{width:3px}
+  .right{text-align:right;min-width:44px}
+  .rv{font-size:20px;font-weight:600}
+  .rl{font-size:10px;color:rgba(255,255,255,.45)}
+
+  /* ── profil doby ── */
+  .prof{background:linear-gradient(150deg,#0b1120 0%,#0d1828 100%);border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:12px 12px 10px}
+  .note{font-size:11px;line-height:1.5;color:rgba(255,255,255,.7)}
+  .note b{color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:10.5px;margin-top:8px}
+  td{padding:5px 4px;border-top:1px solid rgba(255,255,255,.06);vertical-align:top;color:rgba(255,255,255,.75)}
+  td:first-child{white-space:nowrap;font-weight:600;color:#fff}
+  .sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+</style></head><body>
+
+<h1>Szafa w biurze — propozycja</h1>
+<div class="sub">Shelly RGBW PM w trybie 3 × biały · kontaktron na drzwiach · jasność z czujki w biurze + pora dnia</div>
+
+<div class="pill"><i></i><span>Kontrolka — pełna karta</span></div>
+<div class="grid">
+  <div>
+    <div class="card doors" style="--glow:0"><div class="state">Zamknięta</div>
+      <div class="wardrobe"><div class="rod"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+      <div class="name">Szafa <span class="auto">AUTO</span></div></div>
+    <div class="cap">drzwi zamknięte,<br>wszystko zgaszone</div>
+  </div>
+  <div>
+    <div class="card on" style="--glow:.22;--bo:.5"><div class="state">Dzień · 90%</div>
+      <div class="wardrobe"><div class="rod"></div><div class="line on" style="--o:.95"></div><div class="line on" style="--o:.95"></div><div class="line on" style="--o:.95"></div></div>
+      <div class="name">Szafa <span class="auto">AUTO</span></div></div>
+    <div class="cap">dzień, jasny pokój<br>3 linie mocno</div>
+  </div>
+  <div>
+    <div class="card on" style="--glow:.12;--bo:.35"><div class="state">Wieczór · 50%</div>
+      <div class="wardrobe"><div class="rod"></div><div class="line on" style="--o:.6"></div><div class="line on" style="--o:.6"></div><div class="line on" style="--o:.6"></div></div>
+      <div class="name">Szafa <span class="auto">AUTO</span></div></div>
+    <div class="cap">wieczór<br>3 linie średnio</div>
+  </div>
+  <div>
+    <div class="card on" style="--glow:.04;--bo:.2"><div class="state">Noc · 6%</div>
+      <div class="wardrobe"><div class="rod"></div><div class="line"></div><div class="line on" style="--o:.3"></div><div class="line"></div></div>
+      <div class="name">Szafa <span class="auto">AUTO</span></div></div>
+    <div class="cap">środek nocy<br>tylko środkowa, ledwo</div>
+  </div>
+</div>
+<div class="sub" style="margin:8px 0 0">Tap w linię → włącz/wyłącz tę linię · tap w kartę → cała szafa · suwak (przytrzymanie) → jasność · „AUTO” → automatyka on/off. Ręczna zmiana przy otwartych drzwiach trzyma się do zamknięcia.</div>
+
+<div class="pill"><i></i><span>Kontrolka — wersja slim</span></div>
+<div class="slim on"><div class="bar"></div>
+  <div class="sbody"><div class="sname">Szafa <span class="badge"><i></i>otwarta</span></div>
+    <div class="chips"><span class="chip">wieczór</span><span class="chip">biuro 42 lx</span><span class="chip">3 linie</span></div></div>
+  <div class="mini"><div class="line on" style="--o:.6"></div><div class="line on" style="--o:.6"></div><div class="line on" style="--o:.6"></div></div>
+  <div class="right"><div class="rv">50%</div><div class="rl">jasność</div></div></div>
+<div class="slim"><div class="bar"></div>
+  <div class="sbody"><div class="sname">Szafa <span class="badge"><i></i>zamknięta</span></div>
+    <div class="chips"><span class="chip dim">auto</span><span class="chip dim">ostatnio 07:12</span></div></div>
+  <div class="mini"><div class="line"></div><div class="line"></div><div class="line"></div></div>
+  <div class="right"><div class="rv">—</div><div class="rl">zgaszona</div></div></div>
+
+<div class="pill"><i></i><span>Jak mocno świeci — profil doby</span></div>
+<div class="prof">
+  <svg viewBox="-14 0 454 150" width="100%">
+    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD9A0" stop-opacity=".55"/><stop offset="1" stop-color="#FFD9A0" stop-opacity=".03"/></linearGradient></defs>
+    <!-- oś: 0..24h → x 20..430, 0..100% → y 120..10 -->
+    <g stroke="rgba(255,255,255,.06)"><line x1="20" x2="430" y1="10" y2="10"/><line x1="20" x2="430" y1="65" y2="65"/><line x1="20" x2="430" y1="120" y2="120"/></g>
+    <g font-size="8" fill="rgba(255,255,255,.35)" text-anchor="end"><text x="16" y="13">100%</text><text x="16" y="68">50%</text><text x="16" y="123">0</text></g>
+    <!-- tło faz -->
+    <rect x="20" y="10" width="85.4" height="110" fill="rgba(120,140,255,.08)"/>
+    <rect x="105.4" y="10" width="25.6" height="110" fill="rgba(255,180,120,.06)"/>
+    <rect x="378.8" y="10" width="51.2" height="110" fill="rgba(120,140,255,.08)"/>
+    <!-- pasmo dzienne: min/max zależnie od lux -->
+    <path d="M131 76 L148 54 L320 54 L337 65 L337 65 L320 76 L148 76 Z" fill="none"/>
+    <path d="M148 54 L320 54 L320 21 L148 21 Z" fill="rgba(255,217,160,.10)"/>
+    <!-- krzywa główna -->
+    <path d="M20 113.4 L105.4 113.4 L105.4 92.5 L131 92.5 L148 32 L320 21 L337 65 L361.7 65 L361.7 87 L378.8 87 L378.8 113.4 L430 113.4 L430 120 L20 120 Z" fill="url(#g)"/>
+    <path d="M20 113.4 L105.4 113.4 L105.4 92.5 L131 92.5 L148 32 L320 21 L337 65 L361.7 65 L361.7 87 L378.8 87 L378.8 113.4 L430 113.4" fill="none" stroke="#FFD9A0" stroke-width="1.6"/>
+    <path d="M148 54 L320 54" stroke="#FFD9A0" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>
+    <g font-size="8.5" fill="rgba(255,255,255,.75)">
+      <text x="40" y="104">noc 6%</text>
+      <text x="90" y="86">pobudka</text>
+      <text x="200" y="17">dzień: 60–100% wg lux</text>
+      <text x="200" y="50" fill="rgba(255,255,255,.45)">pochmurno / ciemny pokój</text>
+      <text x="327" y="60">wieczór 50%</text>
+      <text x="318" y="96">wycisz. 30%</text>
+      <text x="386" y="104">noc 6%</text>
+    </g>
+    <g font-size="8" fill="rgba(255,255,255,.35)" text-anchor="middle">
+      <text x="20" y="136">0</text><text x="88.3" y="136">4</text><text x="156.7" y="136">8</text><text x="225" y="136">12</text><text x="293.3" y="136">16</text><text x="361.7" y="136">20</text><text x="430" y="136">24</text>
+    </g>
+  </svg>
+  <table>
+    <tr><td><span class="sw" style="background:#7d8cff"></span>Noc<br><span style="font-weight:400;color:rgba(255,255,255,.45)">23:00–05:00 lub tryb nocny</span></td><td>Tylko <b>środkowa</b> linia, 5–8%, rozjaśnianie 2 s. Wystarczy, żeby coś wziąć — nie oślepia i nie budzi.</td></tr>
+    <tr><td><span class="sw" style="background:#ffb478"></span>Pobudka<br><span style="font-weight:400;color:rgba(255,255,255,.45)">05:00–06:30</span></td><td>3 linie, 25%, rozjaśnianie 3 s — oczy jeszcze „nocne”, a trzeba dobrać ubranie.</td></tr>
+    <tr><td><span class="sw" style="background:#FFD9A0"></span>Dzień</td><td>3 linie, <b>60–100% wg lux w biurze</b>: im jaśniej w pokoju, tym mocniej szafa (inaczej wnętrze wygląda jak ciemna dziura).</td></tr>
+    <tr><td><span class="sw" style="background:#e0a868"></span>Wieczór</td><td>Od zmierzchu: 3 linie, 50%.</td></tr>
+    <tr><td><span class="sw" style="background:#b08060"></span>Wyciszanie<br><span style="font-weight:400;color:rgba(255,255,255,.45)">21:00–23:00</span></td><td>2 skrajne linie, 30% — spokojnie przed snem.</td></tr>
+    <tr><td>Zawsze</td><td>Zamknięcie drzwi → gaśnie (1 s). Drzwi otwarte 10 min → gaśnie + powiadomienie „szafa otwarta”.</td></tr>
+  </table>
+</div>
+
+<div class="pill"><i></i><span>W dzień mocniej czy słabiej?</span></div>
+<div class="note"><b>W dzień mocniej, w nocy dużo słabiej.</b> Oko dopasowuje się do jasności pokoju. W jasnym biurze wnętrze szafy to cień — potrzeba dużo światła, żeby zobaczyć kolory ubrań. W nocy oko jest przyzwyczajone do ciemności: 5% wystarcza, a 100% oślepia i rozbudza. Dlatego jasność rośnie razem z lux w biurze, a nocą jest prawie zerowa.</div>
+
+</body></html>

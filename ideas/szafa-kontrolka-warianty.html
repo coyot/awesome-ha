@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>Szafa — warianty kontrolki</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#05080f;color:#e8edf5;font-family:-apple-system,system-ui,sans-serif;padding:18px 16px 24px;width:500px}
+  h1{font-size:17px;margin:0 0 2px}
+  .sub{font-size:11px;color:rgba(255,255,255,.5);margin-bottom:6px;line-height:1.45}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:#1A2540;border-radius:20px;padding:4px 12px 4px 8px;margin:16px 0 8px}
+  .pill i{width:6px;height:6px;border-radius:50%;background:#5AC8FA}
+  .pill span{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#5AC8FA}
+  .cap{font-size:10.5px;color:rgba(255,255,255,.5);margin:6px 2px 0;line-height:1.45}
+  .cap b{color:rgba(255,255,255,.85)}
+
+  .card{border-radius:20px;padding:12px 14px 12px;position:relative;overflow:hidden;
+    background:linear-gradient(150deg,#0b1120 0%,#0d1828 100%);border:1px solid rgba(255,255,255,.07)}
+  .card.on{border-color:rgba(255,214,150,.38);animation:none;box-shadow:0 0 0 4px rgba(255,214,150,.10)}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .ttl{font-size:13px;font-weight:600;color:rgba(255,255,255,.85)}
+  .why{font-size:11px;color:rgba(255,255,255,.55);margin-top:3px;line-height:1.4}
+  .why b{color:#FFD9A0;font-weight:600}
+  .big{font-size:26px;font-weight:600;line-height:1;text-align:right}
+  .big small{font-size:12px;color:rgba(255,255,255,.45);font-weight:500}
+  .bigl{font-size:9.5px;color:rgba(255,255,255,.4);text-align:right;margin-top:3px;text-transform:uppercase;letter-spacing:.06em}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.05);color:rgba(255,255,255,.55)}
+  .chip.a{background:rgba(255,214,150,.12);color:#FFE2B8}
+  .chip.n{background:rgba(125,140,255,.14);color:#AEB8FF}
+
+  /* LED strip */
+  .strip{width:5px;border-radius:5px;background:rgba(255,255,255,.07);position:relative}
+  .strip.on{background:linear-gradient(180deg,#fff6e6,#ffd9a0);opacity:var(--o);
+    box-shadow:0 0 calc(var(--o)*7px) rgba(255,210,140,.95),0 0 calc(var(--o)*20px) rgba(255,190,110,.55)}
+  .strip.armed{background:rgba(255,217,160,.13)}
+
+  /* ── A: front szafy ── */
+  .front{display:flex;gap:4px;margin-top:12px;height:128px;padding:5px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09)}
+  .sec{position:relative;display:flex;gap:3px;border-radius:5px}
+  .sec.w1{flex:1}.sec.w2{flex:2}
+  .door{flex:1;border-radius:4px;background:linear-gradient(180deg,#172238,#121b2d);border:1px solid rgba(255,255,255,.08);position:relative}
+  .door::after{content:'';position:absolute;top:46%;width:2px;height:16px;border-radius:2px;background:rgba(255,255,255,.22)}
+  .door.l::after{right:5px}.door.r::after{left:5px}
+  .door .led{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:rgba(255,217,160,.35)}
+  .sec.open{background:radial-gradient(ellipse at 50% 50%,rgba(255,206,140,.20),rgba(255,206,140,.03) 75%);border:1px solid rgba(255,214,150,.35);justify-content:space-evenly;padding:6px 0}
+  .sec.open .strip{height:100%}
+  .lbl{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font-size:9px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.35)}
+  .sec.open .lbl{color:#FFD9A0}
+
+  /* ── B: paski ── */
+  .bars{display:flex;justify-content:space-between;align-items:stretch;margin-top:12px;gap:10px}
+  .grp{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0 6px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05)}
+  .grp.open{background:rgba(255,214,150,.07);border-color:rgba(255,214,150,.30)}
+  .grp .ss{display:flex;gap:14px;height:84px}
+  .grp .strip{width:6px;height:100%}
+  .gl{font-size:10px;font-weight:600;color:rgba(255,255,255,.5);text-align:center;line-height:1.3}
+  .gl small{display:block;font-weight:500;font-size:9px;color:rgba(255,255,255,.35)}
+  .grp.open .gl{color:#FFD9A0}
+  .gpct{font-size:13px;font-weight:600}
+  .grp:not(.open) .gpct{color:rgba(255,255,255,.35)}
+
+  /* ── C: wyjaśnienie ── */
+  .split{display:flex;gap:12px;margin-top:10px}
+  .curve{flex:1.25;border-radius:12px;background:rgba(255,255,255,.03);padding:6px 6px 2px}
+  .mini{flex:1;display:flex;gap:8px;justify-content:center;align-items:stretch;border-radius:12px;background:rgba(255,255,255,.03);padding:10px 6px 6px}
+  .mg{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .mg .ss{display:flex;gap:7px;flex:1}
+  .mg .strip{width:5px}
+  .mg span{font-size:9px;font-weight:700;color:rgba(255,255,255,.35)}
+  .mg.open span{color:#FFD9A0}
+  .steps{display:flex;align-items:center;gap:5px;margin-top:9px;font-size:10.5px;color:rgba(255,255,255,.6);flex-wrap:wrap}
+  .steps .s{padding:3px 7px;border-radius:7px;background:rgba(255,255,255,.05)}
+  .steps .s b{color:#fff}
+  .steps .s.res{background:rgba(255,214,150,.14);color:#FFE2B8}
+  .steps .s.res b{color:#FFD9A0}
+  .steps .ar{color:rgba(255,255,255,.3)}
+
+  /* slim */
+  .slim{display:flex;gap:12px;align-items:center;border-radius:16px;padding:12px 14px;
+    background:linear-gradient(150deg,#0b1120 0%,#0d1828 100%);border:.5px solid rgba(255,255,255,.08)}
+  .slim.on{border-color:rgba(255,214,150,.45);box-shadow:0 0 0 3px rgba(255,214,150,.10)}
+  .bar{width:4px;align-self:stretch;border-radius:4px;background:#5F5E5A}
+  .slim.on .bar{background:#FFD9A0}
+  .sb{flex:1}
+  .sn{font-size:13px;font-weight:600}
+  .badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;margin-left:6px;background:rgba(255,214,150,.14);color:#FFD9A0;vertical-align:2px}
+  .badge i{width:5px;height:5px;border-radius:50%;background:currentColor}
+  .ms{display:flex;gap:4px;height:34px;align-items:stretch}
+  .ms .strip{width:3px}
+  .ms .gap{width:5px}
+  .right{text-align:right;min-width:46px}
+  .rv{font-size:20px;font-weight:600}
+  .rl{font-size:10px;color:rgba(255,255,255,.45)}
+  hr{border:0;border-top:1px solid rgba(255,255,255,.06);margin:18px 0 0}
+</style></head><body>
+
+<h1>Szafa — 3 warianty kontrolki</h1>
+<div class="sub">Kontaktrony zapalają i gaszą paski same (Shelly). HA tylko ustawia jasność. Układ: <b>I1 → O1</b> 1 skrzydło / 1 pasek · <b>I2 → O2</b> 2 skrzydła / 2 paski · <b>I3 → O3</b> 2 skrzydła / 2 paski. Każdy wariant w dwóch sytuacjach: dzień (otwarta sekcja 2) i noc (otwarta sekcja 1).</div>
+
+<!-- ═══════════ A ═══════════ -->
+<div class="pill"><i></i><span>A · Front szafy</span></div>
+<div class="card on">
+  <div class="head">
+    <div><div class="ttl">Szafa</div><div class="why">Biuro <b>140 lx</b>, dzień → paski mocno</div></div>
+    <div><div class="big">84<small>%</small></div><div class="bigl">ustawione</div></div>
+  </div>
+  <div class="front">
+    <div class="sec w1"><div class="door l"><div class="led"></div></div><div class="lbl">I1</div></div>
+    <div class="sec w2 open"><div class="strip on" style="--o:.95"></div><div class="strip on" style="--o:.95"></div><div class="lbl">I2 · OTWARTA</div></div>
+    <div class="sec w2"><div class="door l"><div class="led"></div></div><div class="door r"><div class="led"></div></div><div class="lbl">I3</div></div>
+  </div>
+  <div class="chips" style="margin-top:24px"><span class="chip a">dzień</span><span class="chip">biuro 140 lx</span><span class="chip">świeci: 2 z 5 pasków</span></div>
+</div>
+<div class="card on" style="margin-top:8px">
+  <div class="head">
+    <div><div class="ttl">Szafa</div><div class="why">Biuro <b>2 lx</b>, noc → limit nocny <b>6%</b></div></div>
+    <div><div class="big">6<small>%</small></div><div class="bigl">ustawione</div></div>
+  </div>
+  <div class="front">
+    <div class="sec w1 open"><div class="strip on" style="--o:.32"></div><div class="lbl">I1 · OTWARTA</div></div>
+    <div class="sec w2"><div class="door l"><div class="led"></div></div><div class="door r"><div class="led"></div></div><div class="lbl">I2</div></div>
+    <div class="sec w2"><div class="door l"><div class="led"></div></div><div class="door r"><div class="led"></div></div><div class="lbl">I3</div></div>
+  </div>
+  <div class="chips" style="margin-top:24px"><span class="chip n">noc 23–05</span><span class="chip">biuro 2 lx</span><span class="chip">świeci: 1 z 5</span></div>
+</div>
+<div class="cap"><b>Wygląda jak Twoja szafa:</b> 5 skrzydeł w 3 sekcjach. Otwarta sekcja „znika” i widać świecące paski w środku, zamknięte mają kropkę z gotową jasnością. Najbardziej obrazowa, zajmuje pełną szerokość.</div>
+
+<hr>
+<!-- ═══════════ B ═══════════ -->
+<div class="pill"><i></i><span>B · Paski</span></div>
+<div class="card on">
+  <div class="head">
+    <div><div class="ttl">Szafa</div><div class="why">Biuro <b>140 lx</b>, dzień → paski mocno</div></div>
+    <div><div class="big">84<small>%</small></div><div class="bigl">ustawione</div></div>
+  </div>
+  <div class="bars">
+    <div class="grp"><div class="ss"><div class="strip armed"></div></div><div class="gl">Sekcja 1<small>I1 · zamknięta</small></div></div>
+    <div class="grp open"><div class="ss"><div class="strip on" style="--o:.95"></div><div class="strip on" style="--o:.95"></div></div><div class="gl">Sekcja 2<small style="color:#FFD9A0">I2 · otwarta</small></div></div>
+    <div class="grp"><div class="ss"><div class="strip armed"></div><div class="strip armed"></div></div><div class="gl">Sekcja 3<small>I3 · zamknięta</small></div></div>
+  </div>
+</div>
+<div class="card on" style="margin-top:8px">
+  <div class="head">
+    <div><div class="ttl">Szafa</div><div class="why">Biuro <b>2 lx</b>, noc → limit nocny <b>6%</b></div></div>
+    <div><div class="big">6<small>%</small></div><div class="bigl">ustawione</div></div>
+  </div>
+  <div class="bars">
+    <div class="grp open"><div class="ss"><div class="strip on" style="--o:.32"></div></div><div class="gl">Sekcja 1<small style="color:#FFD9A0">I1 · otwarta</small></div></div>
+    <div class="grp"><div class="ss"><div class="strip armed"></div><div class="strip armed"></div></div><div class="gl">Sekcja 2<small>I2 · zamknięta</small></div></div>
+    <div class="grp"><div class="ss"><div class="strip armed"></div><div class="strip armed"></div></div><div class="gl">Sekcja 3<small>I3 · zamknięta</small></div></div>
+  </div>
+</div>
+<div class="cap"><b>Prosta i czytelna:</b> 3 kafle = 3 wejścia, w każdym tyle pasków, ile naprawdę jest (1 / 2 / 2). Tap w kafel → podgląd sekcji (more-info). Najmniej „rysunkowa”.</div>
+
+<hr>
+<!-- ═══════════ C ═══════════ -->
+<div class="pill"><i></i><span>C · Z wyjaśnieniem „dlaczego”</span></div>
+<div class="card on">
+  <div class="head">
+    <div><div class="ttl">Szafa</div><div class="why">jasność dopasowana do biura</div></div>
+    <div><div class="big">84<small>%</small></div><div class="bigl">ustawione</div></div>
+  </div>
+  <div class="split">
+    <div class="curve">
+      <svg viewBox="0 0 200 96" width="100%">
+        <g stroke="rgba(255,255,255,.06)"><line x1="18" x2="196" y1="8" y2="8"/><line x1="18" x2="196" y1="44" y2="44"/><line x1="18" x2="196" y1="80" y2="80"/></g>
+        <g font-size="7" fill="rgba(255,255,255,.35)" text-anchor="end"><text x="15" y="10">100</text><text x="15" y="46">50</text><text x="15" y="82">0</text></g>
+        <path d="M18 76 C 50 70, 70 50, 110 26 S 170 12, 196 11" fill="none" stroke="#FFD9A0" stroke-width="1.6"/>
+        <path d="M18 76 C 50 70, 70 50, 110 26 S 170 12, 196 11 L196 80 L18 80Z" fill="rgba(255,217,160,.08)"/>
+        <line x1="143" x2="143" y1="18" y2="80" stroke="rgba(255,217,160,.4)" stroke-dasharray="2 2"/>
+        <circle cx="143" cy="18.5" r="3.6" fill="#FFD9A0" stroke="#0b1120" stroke-width="1.5"/>
+        <g font-size="7" fill="rgba(255,255,255,.35)" text-anchor="middle"><text x="18" y="91">0</text><text x="60" y="91">10</text><text x="110" y="91">50</text><text x="143" y="91">140</text><text x="190" y="91">500 lx</text></g>
+      </svg>
+    </div>
+    <div class="mini">
+      <div class="mg"><div class="ss"><div class="strip armed"></div></div><span>I1</span></div>
+      <div class="mg open"><div class="ss"><div class="strip on" style="--o:.95"></div><div class="strip on" style="--o:.95"></div></div><span>I2</span></div>
+      <div class="mg"><div class="ss"><div class="strip armed"></div><div class="strip armed"></div></div><span>I3</span></div>
+    </div>
+  </div>
+  <div class="steps"><span class="s">biuro <b>140 lx</b></span><span class="ar">→</span><span class="s">krzywa <b>84%</b></span><span class="ar">→</span><span class="s">dzień: bez limitu</span><span class="ar">→</span><span class="s res">ustawione <b>84%</b></span></div>
+</div>
+<div class="card on" style="margin-top:8px">
+  <div class="head">
+    <div><div class="ttl">Szafa</div><div class="why">noc — przycięte do limitu nocnego</div></div>
+    <div><div class="big">6<small>%</small></div><div class="bigl">ustawione</div></div>
+  </div>
+  <div class="split">
+    <div class="curve">
+      <svg viewBox="0 0 200 96" width="100%">
+        <g stroke="rgba(255,255,255,.06)"><line x1="18" x2="196" y1="8" y2="8"/><line x1="18" x2="196" y1="44" y2="44"/><line x1="18" x2="196" y1="80" y2="80"/></g>
+        <g font-size="7" fill="rgba(255,255,255,.35)" text-anchor="end"><text x="15" y="10">100</text><text x="15" y="46">50</text><text x="15" y="82">0</text></g>
+        <path d="M18 76 C 50 70, 70 50, 110 26 S 170 12, 196 11" fill="none" stroke="#FFD9A0" stroke-width="1.2" opacity=".35"/>
+        <line x1="18" x2="196" y1="75.7" y2="75.7" stroke="#AEB8FF" stroke-dasharray="3 2"/>
+        <text x="194" y="71" font-size="7" fill="#AEB8FF" text-anchor="end">limit nocny 6%</text>
+        <circle cx="27" cy="74.5" r="3.6" fill="#FFD9A0" stroke="#0b1120" stroke-width="1.5"/>
+        <g font-size="7" fill="rgba(255,255,255,.35)" text-anchor="middle"><text x="18" y="91">0</text><text x="60" y="91">10</text><text x="110" y="91">50</text><text x="190" y="91">500 lx</text></g>
+      </svg>
+    </div>
+    <div class="mini">
+      <div class="mg open"><div class="ss"><div class="strip on" style="--o:.32"></div></div><span>I1</span></div>
+      <div class="mg"><div class="ss"><div class="strip armed"></div><div class="strip armed"></div></div><span>I2</span></div>
+      <div class="mg"><div class="ss"><div class="strip armed"></div><div class="strip armed"></div></div><span>I3</span></div>
+    </div>
+  </div>
+  <div class="steps"><span class="s">biuro <b>2 lx</b></span><span class="ar">→</span><span class="s">krzywa <b>9%</b></span><span class="ar">→</span><span class="s" style="background:rgba(125,140,255,.14);color:#AEB8FF">noc: max 6%</span><span class="ar">→</span><span class="s res">ustawione <b>6%</b></span></div>
+</div>
+<div class="cap"><b>Najlepiej pokazuje „dlaczego”:</b> krzywa lux → % z kropką „teraz”, limit pory dnia jako przerywana linia i ścieżka obliczenia pod spodem. Paski mniejsze, z boku.</div>
+
+<hr>
+<div class="pill"><i></i><span>Do każdego wariantu · wersja slim</span></div>
+<div class="slim on"><div class="bar"></div>
+  <div class="sb"><div class="sn">Szafa <span class="badge"><i></i>sekcja 2 otwarta</span></div>
+    <div class="chips" style="margin-top:6px"><span class="chip a">dzień</span><span class="chip">biuro 140 lx</span></div></div>
+  <div class="ms"><div class="strip armed"></div><div class="gap"></div><div class="strip on" style="--o:.95"></div><div class="strip on" style="--o:.95"></div><div class="gap"></div><div class="strip armed"></div><div class="strip armed"></div></div>
+  <div class="right"><div class="rv">84%</div><div class="rl">ustawione</div></div></div>
+
+</body></html>

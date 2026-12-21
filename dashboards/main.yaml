@@ -1893,7 +1893,7 @@ views:
         icon: ceiling
       - type: custom:aha-motion-light-card
         entity: binary_sensor.ruch_i_swiatlo_gora
-        name: Ruch i światło
+        name: Schody
         railing_entity: switch.porecz_klatka_schodowa_socket_1
       - type: custom:aha-printer-card
         entity: sensor.pietro_hl_l3240cdw
@@ -1979,6 +1979,15 @@ views:
         icon_closed: mdi:door-closed
         icon_open: mdi:door-open
       columns: 4
+  - type: grid
+    cards:
+    - type: heading
+      heading: Szafa
+      heading_style: title
+    - type: custom:aha-wardrobe-card
+      name: Szafa
+      brightness_entity: sensor.szafa_jasnosc
+      alarm_minutes: 15
 - type: sections
   max_columns: 4
   icon: mdi:emoticon-poop
